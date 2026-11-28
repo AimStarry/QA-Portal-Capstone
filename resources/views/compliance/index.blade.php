@@ -996,22 +996,36 @@
                                                                 "{{ $cell->rejection_reason }}"
                                                             </span>
                                                         @endif
-                                                        <button type="button"
-                                                                onclick="openCellSubmitModal({{ $cell->id }}, {{ $c->compliance_record_id }}, '{{ addslashes($schoolName) }}', '{{ addslashes($u['name']) }}', '{{ addslashes($cell->rejection_reason ?? '') }}')"
-                                                                class="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded text-[10px] shadow-2xs transition mt-0.5">
-                                                            Submit Revision
-                                                        </button>
+                                                        @php
+                                                            $canSubmitCell = $cell->canUserSubmit(auth()->user());
+                                                        @endphp
+                                                        @if($canSubmitCell)
+                                                            <button type="button"
+                                                                    onclick="openCellSubmitModal({{ $cell->id }}, {{ $c->compliance_record_id }}, '{{ addslashes($schoolName) }}', '{{ addslashes($u['name']) }}', '{{ addslashes($cell->rejection_reason ?? '') }}')"
+                                                                    class="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded text-[10px] shadow-2xs transition mt-0.5">
+                                                                Submit Revision
+                                                            </button>
+                                                        @else
+                                                            <span class="text-[9px] text-rose-500 italic mt-0.5">Revision required</span>
+                                                        @endif
                                                     @else
                                                         {{-- Resolution and Tracking --}}
                                                         <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
                                                             Resolution &amp; Tracking
                                                         </span>
-                                                        <button type="button"
-                                                                onclick="openCellSubmitModal({{ $cell->id }}, {{ $c->compliance_record_id }}, '{{ addslashes($schoolName) }}', '{{ addslashes($u['name']) }}', '')"
-                                                                class="px-2 py-0.5 bg-hau-maroon hover:bg-hau-maroon-dark text-white font-bold rounded text-[10px] shadow-2xs transition mt-0.5 flex items-center gap-1">
-                                                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                                                            <span>Add Link</span>
-                                                        </button>
+                                                        @php
+                                                            $canSubmitCell = $cell->canUserSubmit(auth()->user());
+                                                        @endphp
+                                                        @if($canSubmitCell)
+                                                            <button type="button"
+                                                                    onclick="openCellSubmitModal({{ $cell->id }}, {{ $c->compliance_record_id }}, '{{ addslashes($schoolName) }}', '{{ addslashes($u['name']) }}', '')"
+                                                                    class="px-2 py-0.5 bg-hau-maroon hover:bg-hau-maroon-dark text-white font-bold rounded text-[10px] shadow-2xs transition mt-0.5 flex items-center gap-1">
+                                                                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                                                <span>Add Link</span>
+                                                            </button>
+                                                        @else
+                                                            <span class="text-[9px] text-gray-400 font-mono italic mt-0.5">Awaiting upload</span>
+                                                        @endif
                                                     @endif
                                                 </div>
                                             @else
@@ -1942,6 +1956,13 @@
                 @csrf
                 <input type="hidden" id="cell-submit-compliance-id" name="compliance_id" value="" />
                 <input type="hidden" id="cell-submit-assignment-id" name="assignment_id" value="" />
+                <input type="hidden" id="cell-submit-item-id" name="item_id" value="" />
+
+                <!-- Recommendation Item Target Preview (for per-item submissions) -->
+                <div id="cell-submit-reco-box" class="bg-hau-maroon/5 border border-hau-maroon/10 rounded-xl p-3 text-xs text-gray-800 hidden">
+                    <span class="text-[10px] font-bold text-hau-maroon uppercase tracking-wider block mb-1">Recommendation Item:</span>
+                    <p id="cell-submit-reco-text" class="font-semibold leading-relaxed text-gray-900"></p>
+                </div>
 
                 <!-- Rejection Alert if revising -->
                 <div id="cell-submit-rejection-alert" class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-700 hidden">
@@ -1958,13 +1979,14 @@
                            class="block w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-xs font-mono bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon transition" />
                 </div>
 
-                <div>
+                <div id="cell-submit-plan-container">
                     <label class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
-                        Action Plan / Summary of Evidence <span class="text-rose-500">*</span>
+                        Action Plan / Summary of Evidence <span class="text-rose-500" id="cell-submit-plan-req">*</span>
                     </label>
                     <textarea id="cell-submit-action-plan" name="action_plan" rows="3" required
                               placeholder="Describe the attached evidence documentation and actions implemented..."
                               class="block w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon transition leading-relaxed"></textarea>
+                    <p id="cell-submit-item-hint" class="text-[10px] text-gray-400 mt-1.5 hidden">Submitting this evidence will notify QA Admin and move the item status to <strong>Under Review</strong>.</p>
                 </div>
 
                 <div class="pt-3 border-t border-gray-150 flex items-center justify-between">
@@ -3410,7 +3432,7 @@
         openModal('detail-modal');
     }
 
-    // ── Cell-Level Quick Submission Handlers ──
+    // ── Cell & Item Quick Submission Handlers ──
     function openCellSubmitModal(assignmentId, complianceId, schoolName, unitName, rejectionReason) {
         const compInput = document.getElementById('cell-submit-compliance-id');
         if (compInput) compInput.value = complianceId;
@@ -3418,10 +3440,19 @@
         const assInput = document.getElementById('cell-submit-assignment-id');
         if (assInput) assInput.value = assignmentId;
 
+        const itemInput = document.getElementById('cell-submit-item-id');
+        if (itemInput) itemInput.value = '';
+
         const subTitle = document.getElementById('cell-submit-subtitle');
         if (subTitle) {
             subTitle.textContent = (schoolName || 'General') + ' — ' + (unitName || 'Responsible Unit');
         }
+
+        const recoBox = document.getElementById('cell-submit-reco-box');
+        if (recoBox) recoBox.classList.add('hidden');
+
+        const hintEl = document.getElementById('cell-submit-item-hint');
+        if (hintEl) hintEl.classList.add('hidden');
 
         const rejAlert = document.getElementById('cell-submit-rejection-alert');
         const rejText = document.getElementById('cell-submit-rejection-text');
@@ -3437,8 +3468,15 @@
         const linkInput = document.getElementById('cell-submit-link');
         if (linkInput) linkInput.value = '';
 
+        const planContainer = document.getElementById('cell-submit-plan-container');
         const planInput = document.getElementById('cell-submit-action-plan');
-        if (planInput) planInput.value = '';
+        const planReq = document.getElementById('cell-submit-plan-req');
+        if (planInput) {
+            planInput.required = true;
+            planInput.value = '';
+        }
+        if (planReq) planReq.classList.remove('hidden');
+        if (planContainer) planContainer.classList.remove('hidden');
 
         openModal('cell-submit-modal');
     }
@@ -3447,13 +3485,65 @@
         e.preventDefault();
         const compId = document.getElementById('cell-submit-compliance-id').value;
         const assId = document.getElementById('cell-submit-assignment-id').value;
-        const docLink = document.getElementById('cell-submit-link').value;
-        const plan = document.getElementById('cell-submit-action-plan').value;
+        const itemId = document.getElementById('cell-submit-item-id').value;
+        const docLink = document.getElementById('cell-submit-link').value.trim();
+        const plan = document.getElementById('cell-submit-action-plan').value.trim();
         const btn = document.getElementById('cell-submit-btn');
+
+        if (!docLink) {
+            alert('Please enter a valid evidence URL.');
+            return;
+        }
 
         btn.disabled = true;
         btn.innerHTML = '<svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Submitting...';
 
+        // Branch 1: If submitting for a Recommendation Item
+        if (itemId) {
+            try {
+                const response = await fetch(`/compliance/recommendations/${itemId}/evidence`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': '{{ csrf_token() }}',
+                        'Accept': 'application/json'
+                    },
+                    body: JSON.stringify({
+                        evidence_link: docLink,
+                        action_plan: plan
+                    })
+                });
+                const data = await response.json();
+                if (data.success) {
+                    if (currentDetailId) {
+                        updateCardRecoCache(currentDetailId, itemId, {
+                            status: data.status,
+                            evidence_link: data.evidence_link,
+                            admin_remarks: null
+                        });
+                        if (plan && _currentDetailCard) {
+                            _currentDetailCard.setAttribute('data-action-plan', plan);
+                            const planEl = document.getElementById('detail-action-plan');
+                            if (planEl) planEl.innerText = plan;
+                        }
+                    }
+                    closeModal('cell-submit-modal');
+                    alert('Evidence and Action Plan submitted successfully! It is now queued for QA Admin review.');
+                    if (_currentDetailCard) openDetailModal(_currentDetailCard);
+                } else {
+                    alert(data.message || 'Error submitting evidence link.');
+                }
+            } catch (err) {
+                console.error('Evidence submission failed:', err);
+                alert('Failed to submit evidence.');
+            } finally {
+                btn.disabled = false;
+                btn.innerHTML = '<span>Submit for QA Review</span><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>';
+            }
+            return;
+        }
+
+        // Branch 2: Submitting for an assignment cell
         try {
             const response = await fetch(`/compliance/${compId}/submit-update`, {
                 method: 'POST',
@@ -3481,7 +3571,7 @@
             window.location.reload();
         } finally {
             btn.disabled = false;
-            btn.innerHTML = '<span>Submit for QA Review</span>';
+            btn.innerHTML = '<span>Submit for QA Review</span><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>';
         }
     }
 

@@ -35,15 +35,37 @@ class ComplianceController extends Controller
 
     private function userScopeFilter(object $user): \Closure
     {
-        $unitName = $user->unit->name ?? '';
-        $unitCode = $user->unit->code ?? '';
+        // Resolve the user's department/unit ID and its parent (school) ID
+        $userUnitId   = $user->responsible_unit_id ?? $user->unit_id ?? null;
+        $unitName     = $user->unit->name ?? '';
+        $unitCode     = $user->unit->code ?? '';
 
-        return function ($q) use ($unitName, $unitCode) {
-            $q->where(function ($sq) use ($unitName, $unitCode) {
+        // Also pull the name from the ResponsibleUnit record if available
+        $ru = $userUnitId ? \App\Models\ResponsibleUnit::with('parent')->find($userUnitId) : null;
+        $ruName   = $ru->name ?? $unitName;
+        $ruCode   = $ru->code ?? $unitCode;
+
+        return function ($q) use ($userUnitId, $ruName, $ruCode) {
+            $q->where(function ($sq) use ($userUnitId, $ruName, $ruCode) {
+                // Always show items targeted at "all units"
                 $sq->orWhere('responsible_unit', 'like', '%All Units%')
                    ->orWhere('responsible_unit', 'like', '%All Departments%');
-                if ($unitName) $sq->orWhere('responsible_unit', 'like', "%{$unitName}%");
-                if ($unitCode) $sq->orWhere('responsible_unit', 'like', "%{$unitCode}%");
+
+                // Match by FK on the compliance record itself (most accurate)
+                if ($userUnitId) {
+                    $sq->orWhere('responsible_unit_id', $userUnitId);
+                }
+
+                // Match via assignment to this specific unit
+                if ($userUnitId) {
+                    $sq->orWhereHas('assignments', fn ($aq) =>
+                        $aq->where('responsible_unit_id', $userUnitId)
+                    );
+                }
+
+                // Legacy text-based fallback
+                if ($ruName) $sq->orWhere('responsible_unit', 'like', "%{$ruName}%");
+                if ($ruCode) $sq->orWhere('responsible_unit', 'like', "%{$ruCode}%");
             });
         };
     }
@@ -64,22 +86,30 @@ class ComplianceController extends Controller
         }
 
         if ($user->usertype === 'Head of Unit') {
-            $userUnitId = $user->responsible_unit_id ?? $user->unit_id;
-            $unitName   = $user->unit->name ?? '';
-            $unitCode   = $user->unit->code ?? '';
+            $userUnitId = $user->responsible_unit_id ?? $user->unit_id ?? null;
+            $ru         = $userUnitId ? \App\Models\ResponsibleUnit::find($userUnitId) : null;
+            $ruName     = $ru->name ?? ($user->unit->name ?? '');
+            $ruCode     = $ru->code ?? ($user->unit->code ?? '');
 
-            $viaLegacyField = (
+            // Match by FK on the compliance record
+            if ($userUnitId && $compliance->responsible_unit_id == $userUnitId) {
+                return true;
+            }
+
+            // Match via assignment
+            if ($userUnitId && $compliance->assignments->where('responsible_unit_id', $userUnitId)->isNotEmpty()) {
+                return true;
+            }
+
+            // Legacy text-based check
+            $viaLegacy = (
                 str_contains($compliance->responsible_unit ?? '', 'All Units') ||
                 str_contains($compliance->responsible_unit ?? '', 'All Departments') ||
-                ($unitName && str_contains($compliance->responsible_unit ?? '', $unitName)) ||
-                ($unitCode && str_contains($compliance->responsible_unit ?? '', $unitCode))
+                ($ruName && str_contains($compliance->responsible_unit ?? '', $ruName)) ||
+                ($ruCode && str_contains($compliance->responsible_unit ?? '', $ruCode))
             );
 
-            $viaAssignment = $compliance->assignments
-                ->where('responsible_unit_id', $userUnitId)
-                ->isNotEmpty();
-
-            return $viaLegacyField || $viaAssignment;
+            return $viaLegacy;
         }
 
         return false;
@@ -147,21 +177,9 @@ class ComplianceController extends Controller
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
             $query->where($deanScope);
         } elseif ($user->usertype === 'Head of Unit') {
-            $userUnitId = $user->responsible_unit_id ?? $user->unit_id;
-            $query->where(function ($q) use ($unitFilter, $user, $userUnitId) {
-                $unitName = $user->unit->name ?? '';
-                $unitCode = $user->unit->code ?? '';
-                $q->where($unitFilter)
-                  ->orWhereHas('assignments', function ($aq) use ($unitName, $unitCode, $userUnitId) {
-                      if ($userUnitId) {
-                          $aq->where('responsible_unit_id', $userUnitId);
-                      }
-                      $aq->orWhereHas('responsibleUnit', function ($ruq) use ($unitName, $unitCode) {
-                          if ($unitName) $ruq->orWhere('name', $unitName);
-                          if ($unitCode) $ruq->orWhere('code', $unitCode);
-                      });
-                  });
-            });
+            // $unitFilter already scopes to: direct responsible_unit_id match,
+            // assignment-level match, and legacy text-based match.
+            $query->where($unitFilter);
         }
 
         if ($request->filled('search')) {
@@ -417,6 +435,16 @@ class ComplianceController extends Controller
         }
 
         if ($assignment) {
+            if (!$assignment->canUserSubmit(auth()->user())) {
+                if ($request->wantsJson() || $request->ajax()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Unauthorized: School departments may only submit evidence for their own department, school, or programs, and offices may only submit for their assigned units.',
+                    ], 403);
+                }
+                return redirect()->back()->with('error', 'Unauthorized: School departments may only submit evidence for their own department, school, or programs.');
+            }
+
             $assignment->update([
                 'status'                => 'Pending Approval',
                 'pending_document_link' => $validated['pending_document_link'],
@@ -1354,21 +1382,7 @@ class ComplianceController extends Controller
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
             $query->where($deanScope);
         } elseif ($user->usertype === 'Head of Unit') {
-            $userUnitId = $user->responsible_unit_id ?? $user->unit_id;
-            $query->where(function ($q) use ($unitFilter, $user, $userUnitId) {
-                $unitName = $user->unit->name ?? '';
-                $unitCode = $user->unit->code ?? '';
-                $q->where($unitFilter)
-                  ->orWhereHas('assignments', function ($aq) use ($unitName, $unitCode, $userUnitId) {
-                      if ($userUnitId) {
-                          $aq->where('responsible_unit_id', $userUnitId);
-                      }
-                      $aq->orWhereHas('responsibleUnit', function ($ruq) use ($unitName, $unitCode) {
-                          if ($unitName) $ruq->orWhere('name', $unitName);
-                          if ($unitCode) $ruq->orWhere('code', $unitCode);
-                      });
-                  });
-            });
+            $query->where($unitFilter);
         }
 
         if ($request->filled('ids')) {
@@ -1395,7 +1409,8 @@ class ComplianceController extends Controller
             $query->where('status', $request->input('status'));
         }
         if ($request->filled('body') || $request->filled('accrediting_body')) {
-            $query->where('accrediting_body', $request->input('body') ?: $request->input('accrediting_body'));
+            $bodyVal = $request->input('body') ?: $request->input('accrediting_body');
+            $query->where('accrediting_body', 'like', '%' . $bodyVal . '%');
         }
         if ($request->filled('category')) {
             $query->where('category', 'like', '%' . $request->input('category') . '%');
@@ -1649,6 +1664,11 @@ class ComplianceController extends Controller
         $sheet->setAutoFilter("A1:U{$lastRow}");
 
         $filename = 'compliance_report_' . date('Y-m-d_His') . '.xlsx';
+
+
+
+
+
 
         $headers = [
             'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
