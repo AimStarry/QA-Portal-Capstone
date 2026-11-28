@@ -71,9 +71,7 @@ class MultiTargetComplianceTest extends TestCase
     public function test_can_create_compliance_record_with_multiple_programs_and_units()
     {
         $response = $this->actingAs($this->admin)->post('/compliance', [
-            'title' => 'Multi Target Syllabus Requirement',
-            'description' => 'Submit syllabi for AY 2026-2027',
-            'status' => 'Pending',
+            'status' => 'Resolution and Tracking',
             'priority' => 'High',
             'due_date' => '2026-08-30',
             'accrediting_body' => 'PAASCU',
@@ -89,7 +87,7 @@ class MultiTargetComplianceTest extends TestCase
 
         $record = ComplianceRecord::first();
         $this->assertNotNull($record);
-        $this->assertEquals('Multi Target Syllabus Requirement', $record->title);
+        $this->assertEquals('Submit updated syllabus link', $record->recommendation);
 
         // Verify compliance assignments
         $this->assertEquals(3, $record->assignments()->count());
@@ -98,11 +96,33 @@ class MultiTargetComplianceTest extends TestCase
         $this->assertTrue($record->assignments()->where('responsible_unit_id', $this->unit1->responsible_unit_id)->exists());
     }
 
+    public function test_multiple_recommendations_create_separate_compliance_records()
+    {
+        $response = $this->actingAs($this->admin)->post('/compliance', [
+            'status' => 'Resolution and Tracking',
+            'priority' => 'Medium',
+            'accrediting_body' => 'PAASCU',
+            'school' => 'School of Computing',
+            'categories' => ['General'],
+            'areas' => ['Area I: Instruction'],
+            'recommendations' => [
+                'First separate recommendation',
+                'Second separate recommendation',
+            ],
+            'responsible_unit_ids' => [$this->unit1->responsible_unit_id],
+        ]);
+
+        $response->assertRedirect('/compliance');
+        $this->assertEquals(2, ComplianceRecord::count());
+        $this->assertDatabaseHas('compliance_records', ['recommendation' => 'First separate recommendation']);
+        $this->assertDatabaseHas('compliance_records', ['recommendation' => 'Second separate recommendation']);
+    }
+
     public function test_independent_sharepoint_link_submission_and_approval()
     {
         $record = ComplianceRecord::create([
-            'title' => 'Lab Inspection Task',
-            'status' => 'Pending',
+            'recommendation' => 'Inspect laboratory safety equipment',
+            'status' => 'Resolution and Tracking',
             'accrediting_body' => 'PACUCOA',
             'school' => 'School of Computing',
             'category' => 'General',
@@ -112,13 +132,13 @@ class MultiTargetComplianceTest extends TestCase
 
         $assignment1 = $record->assignments()->create([
             'program_id' => $this->program1->program_id,
-            'status' => 'Pending',
+            'status' => 'Resolution and Tracking',
             'approval_state' => 'None',
         ]);
 
         $assignment2 = $record->assignments()->create([
             'program_id' => $this->program2->program_id,
-            'status' => 'Pending',
+            'status' => 'Resolution and Tracking',
             'approval_state' => 'None',
         ]);
 
@@ -130,6 +150,7 @@ class MultiTargetComplianceTest extends TestCase
         ]);
 
         $assignment1->refresh();
+        $this->assertEquals('Pending Approval', $assignment1->status);
         $this->assertEquals('Pending Approval', $assignment1->approval_state);
         $this->assertEquals('https://sharepoint.com/bscs-evidence', $assignment1->pending_document_link);
 
@@ -140,27 +161,26 @@ class MultiTargetComplianceTest extends TestCase
 
         $assignment1->refresh();
         $assignment2->refresh();
-        $this->assertEquals('Compliant', $assignment1->status);
+        $this->assertEquals('Accomplished', $assignment1->status);
         $this->assertEquals('https://sharepoint.com/bscs-evidence', $assignment1->document_link);
-        $this->assertEquals('Pending', $assignment2->status);
+        $this->assertEquals('Resolution and Tracking', $assignment2->status);
     }
 
     public function test_cartesian_product_n_schools_by_m_units_and_matrix_rollup()
     {
         $response = $this->actingAs($this->admin)->post('/compliance', [
-            'title' => 'Multi-School Multi-Unit Audit',
-            'status' => 'Pending',
+            'status' => 'Resolution and Tracking',
             'accrediting_body' => 'PAASCU',
             'school' => 'School of Computing; School of Business; School of Education',
             'categories' => ['General'],
             'areas' => ['Area I'],
-            'recommendations' => ['Action 1'],
+            'recommendations' => ['Multi-School Multi-Unit Audit Recommendation'],
             'responsible_unit_ids' => [$this->unit1->responsible_unit_id, $this->unit2->responsible_unit_id],
         ]);
 
         $response->assertRedirect('/compliance');
 
-        $record = ComplianceRecord::where('title', 'Multi-School Multi-Unit Audit')->first();
+        $record = ComplianceRecord::where('recommendation', 'Multi-School Multi-Unit Audit Recommendation')->first();
         $this->assertNotNull($record);
 
         // 3 Schools x 2 Units = 6 assignments
@@ -192,7 +212,7 @@ class MultiTargetComplianceTest extends TestCase
         ]);
 
         $cell->refresh();
-        $this->assertEquals('Compliant', $cell->status);
+        $this->assertEquals('Accomplished', $cell->status);
 
         $freshGrid = $record->fresh()->getMatrixGridData();
         $this->assertEquals(1, $freshGrid['completed_cells']);
@@ -200,5 +220,27 @@ class MultiTargetComplianceTest extends TestCase
         $this->assertEquals(1, $freshGrid['matrix']['School of Computing']['completed_count']);
         $this->assertEquals(2, $freshGrid['matrix']['School of Computing']['total_count']);
         $this->assertFalse($freshGrid['matrix']['School of Computing']['is_complete']);
+    }
+
+    public function test_rejection_resets_status_to_resolution_and_tracking()
+    {
+        $record = ComplianceRecord::create([
+            'recommendation' => 'Verify safety fire exits in Annex',
+            'status' => 'Pending Approval',
+            'approval_state' => 'Pending Approval',
+            'accrediting_body' => 'PAASCU',
+            'school' => 'School of Computing',
+            'category' => 'Facilities',
+            'area' => 'Area 3: Resource Management (Human, Financial, and Learning/Physical/IT Resources)',
+            'program_id' => $this->program1->program_id,
+        ]);
+
+        $this->actingAs($this->admin)->post("/compliance/{$record->compliance_record_id}/reject", [
+            'rejection_reason' => 'Missing inspection date on uploaded PDF.',
+        ]);
+
+        $record->refresh();
+        $this->assertEquals('Resolution and Tracking', $record->status);
+        $this->assertEquals('Rejected', $record->approval_state);
     }
 }

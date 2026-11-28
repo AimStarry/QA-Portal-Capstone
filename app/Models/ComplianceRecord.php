@@ -17,8 +17,6 @@ class ComplianceRecord extends Model
 
     protected $fillable = [
         'program_id',
-        'title',
-        'description',
         'status',
         'priority',
         'due_date',
@@ -36,14 +34,18 @@ class ComplianceRecord extends Model
         'recommendation',
         'category',
         'area',
+        'general_area',
         'action_plan',
         'visit_date',
-        'workflow_stage',
     ];
 
     protected $casts = [
         'due_date' => 'date',
         'visit_date' => 'date',
+    ];
+
+    protected $attributes = [
+        'status' => 'Resolution and Tracking',
     ];
 
     /**
@@ -69,40 +71,6 @@ class ComplianceRecord extends Model
     public function program(): BelongsTo
     {
         return $this->belongsTo(Program::class, 'program_id', 'program_id');
-    }
-
-    /**
-     * Get the recommendation checklist items for this compliance record.
-     */
-    public function recommendationItems(): HasMany
-    {
-        return $this->hasMany(RecommendationItem::class, 'compliance_record_id', 'compliance_record_id');
-    }
-
-    /**
-     * Get the count of completed recommendation items.
-     */
-    public function completedRecommendationsCount(): int
-    {
-        return $this->recommendationItems()->where('is_completed', true)->count();
-    }
-
-    /**
-     * Get the total number of recommendation items.
-     */
-    public function totalRecommendations(): int
-    {
-        return $this->recommendationItems()->count();
-    }
-
-    /**
-     * Calculate the completion rate (0-100) based on recommendation checklist items.
-     */
-    public function completionRate(): int
-    {
-        $total = $this->totalRecommendations();
-        if ($total === 0) return 0;
-        return (int) round(($this->completedRecommendationsCount() / $total) * 100);
     }
 
     /**
@@ -204,7 +172,7 @@ class ComplianceRecord extends Model
                 $key = $unitId !== null ? "unit_{$unitId}" : 'unit_general';
                 $rowCells[$key] = $match;
 
-                if ($match && $match->status === 'Compliant' && $match->approval_state !== 'Pending Approval') {
+                if ($match && $match->status === 'Accomplished' && $match->approval_state !== 'Pending Approval') {
                     $rowCompleted++;
                     $completedCells++;
                 }

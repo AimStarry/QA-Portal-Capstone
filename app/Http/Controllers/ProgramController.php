@@ -149,9 +149,9 @@ class ProgramController extends Controller
 
         // Compute program specific stats
         $totalCompliance = $program->complianceRecords->count();
-        $compliantCount = $program->complianceRecords->where('status', 'Compliant')->count();
-        $nonCompliantCount = $program->complianceRecords->where('status', 'Non-Compliant')->count();
-        $pendingCount = $program->complianceRecords->where('status', 'Pending')->count();
+        $compliantCount = $program->complianceRecords->where('status', 'Accomplished')->count();
+        $nonCompliantCount = $program->complianceRecords->where('status', 'Not Accomplished')->count();
+        $pendingCount = $program->complianceRecords->where('status', 'Resolution and Tracking')->count();
 
         $activeAccreditation = $program->accreditations->where('status', 'Active')->first();
 

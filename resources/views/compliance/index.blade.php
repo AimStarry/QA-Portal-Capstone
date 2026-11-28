@@ -23,29 +23,46 @@
     <!-- Header Section -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div class="space-y-1">
-            <h2 class="text-xl sm:text-2xl font-bold text-gray-900">Recommendations & Compliance Tracker</h2>
-            <p class="text-xs sm:text-sm text-gray-500">Track documentation audits and compliance tasks. Recommendations are managed as checklists to drive compliance rates.</p>
+            <h2 class="text-xl sm:text-2xl font-bold text-gray-900">Recommendations &amp; Compliance Tracker</h2>
+            <p class="text-xs sm:text-sm text-gray-500">Track accreditor recommendations, documentation audits, and compliance progress across units and programs.</p>
         </div>
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-2 shrink-0 flex-wrap">
+            @if ($role === 'QA Admin')
+                <!-- Bulk Excel / CSV Import -->
+                <button type="button" onclick="openModal('import-csv-modal')" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-300 text-sm font-semibold rounded-xl text-gray-700 hover:bg-gray-50 hover:text-hau-maroon hover:border-hau-maroon/30 shadow-xs focus:outline-none transition cursor-pointer whitespace-nowrap" title="Bulk import recommendations from an Excel (.xlsx) or CSV file">
+                    <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"></path></svg>
+                    <span>Import Excel / CSV</span>
+                </button>
+            @endif
+
             <!-- Single-page Compliance CSV Export -->
-            <button type="button" onclick="exportComplianceCsv()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-300 text-sm font-semibold rounded-xl text-gray-700 hover:bg-gray-50 hover:text-hau-maroon hover:border-hau-maroon/30 shadow-xs focus:outline-none transition cursor-pointer whitespace-nowrap" title="Export compliance filtered tasks as CSV">
+            <button type="button" onclick="exportComplianceCsv()" class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 bg-white border border-gray-300 text-sm font-semibold rounded-xl text-gray-700 hover:bg-gray-50 hover:text-hau-maroon hover:border-hau-maroon/30 shadow-xs focus:outline-none transition cursor-pointer whitespace-nowrap" title="Export filtered compliance recommendations as CSV/Excel">
                 <svg class="w-4 h-4 text-gray-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
-                <span>Export CSV</span>
+                <span>Export</span>
             </button>
 
-            <!-- Log Compliance Task -->
+            <!-- Log Compliance Item -->
             <button type="button" onclick="openAddModal()" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-hau-maroon border border-transparent text-sm font-semibold rounded-xl text-white hover:bg-hau-maroon-light shadow-sm focus:outline-none transition cursor-pointer whitespace-nowrap">
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                <span>Log Compliance Task</span>
+                <span>Log Recommendation</span>
             </button>
         </div>
     </div>
 
+    @if(session('import_errors'))
+        <div class="bg-rose-50 border border-rose-200 rounded-xl p-4 text-xs text-rose-800 space-y-1.5">
+            <div class="font-bold text-rose-900">CSV Import Validation Errors:</div>
+            <ul class="list-disc pl-5 space-y-0.5 max-h-40 overflow-y-auto">
+                @foreach(session('import_errors') as $err)
+                    <li>{{ $err }}</li>
+                @endforeach
+            </ul>
+        </div>
+    @endif
+
     <!-- Stats Cards -->
     @php
-        $totalRecs = $complianceRecords->sum(fn($r) => $r->recommendationItems->count());
-        $completedRecs = $complianceRecords->sum(fn($r) => $r->recommendationItems->where('is_completed', true)->count());
-        $overallRate = $totalRecs > 0 ? round(($completedRecs / $totalRecs) * 100) : 0;
+        $overallRate = $totalCompliance > 0 ? round(($compliantCount / $totalCompliance) * 100) : 0;
 
         $getSchoolCode = function($name) {
             if (empty($name)) return '';
@@ -77,25 +94,29 @@
             return strlen($trimmed) > 8 ? preg_replace('/(?<=\\w)\\w*\\s*/', '', $trimmed) : $trimmed;
         };
     @endphp
-    <div class="grid grid-cols-2 sm:grid-cols-5 gap-4">
+    <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-4">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 hover:shadow-md transition">
-            <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Total Tasks</p>
+            <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Total Recommendations</p>
             <p class="text-2xl font-bold text-gray-900 mt-1 font-mono">{{ $totalCompliance }}</p>
         </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 border-l-4 border-l-emerald-500 hover:shadow-md transition">
-            <p class="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Compliant</p>
+            <p class="text-[10px] font-bold text-emerald-600 uppercase tracking-wider">Accomplished</p>
             <p class="text-2xl font-bold text-emerald-600 mt-1 font-mono">{{ $compliantCount }}</p>
         </div>
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 border-l-4 border-l-blue-500 hover:shadow-md transition">
+            <p class="text-[10px] font-bold text-blue-600 uppercase tracking-wider">Pending Approval</p>
+            <p class="text-2xl font-bold text-blue-600 mt-1 font-mono">{{ $pendingApprovalCount ?? 0 }}</p>
+        </div>
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 border-l-4 border-l-amber-500 hover:shadow-md transition">
+            <p class="text-[10px] font-bold text-amber-600 uppercase tracking-wider">Resolution &amp; Tracking</p>
+            <p class="text-2xl font-bold text-amber-600 mt-1 font-mono">{{ $pendingCount }}</p>
+        </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 border-l-4 border-l-rose-500 hover:shadow-md transition">
-            <p class="text-[10px] font-bold text-rose-600 uppercase tracking-wider">Non-Compliant</p>
+            <p class="text-[10px] font-bold text-rose-600 uppercase tracking-wider">Not Accomplished</p>
             <p class="text-2xl font-bold text-rose-600 mt-1 font-mono">{{ $nonCompliantCount }}</p>
         </div>
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 border-l-4 border-l-gray-400 hover:shadow-md transition">
-            <p class="text-[10px] font-bold text-gray-500 uppercase tracking-wider">Pending Audit</p>
-            <p class="text-2xl font-bold text-gray-500 mt-1 font-mono">{{ $pendingCount }}</p>
-        </div>
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-4 border-l-4 border-l-hau-maroon hover:shadow-md transition">
-            <p class="text-[10px] font-bold text-hau-maroon uppercase tracking-wider">Checklist Compliance</p>
+            <p class="text-[10px] font-bold text-hau-maroon uppercase tracking-wider">Compliance Rate</p>
             <p class="text-2xl font-bold text-hau-maroon mt-1 font-mono">{{ $overallRate }}%</p>
         </div>
     </div>
@@ -115,11 +136,6 @@
             
             <div class="grid grid-cols-1 gap-4">
                 @foreach($pendingApprovals as $pending)
-                    @php
-                        $pendingTotal = $pending->recommendationItems->count();
-                        $pendingCompleted = $pending->recommendationItems->where('is_completed', true)->count();
-                        $pendingRate = $pendingTotal > 0 ? round(($pendingCompleted / $pendingTotal) * 100) : 0;
-                    @endphp
                     <div class="bg-white rounded-xl p-4 border border-hau-maroon/10 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
                         <div class="space-y-1.5 flex-1 min-w-0">
                             <div class="flex flex-wrap items-center gap-2">
@@ -128,11 +144,8 @@
                                     <span class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-hau-gold/15 text-hau-maroon-dark">{{ $pending->accrediting_body }}</span>
                                 @endif
                                 <span class="text-[11px] text-gray-400">Unit: <strong class="text-gray-600">{{ $pending->responsible_unit }}</strong></span>
-                                <span class="inline-flex items-center gap-1 text-[11px] font-bold text-hau-maroon bg-hau-maroon/5 border border-hau-maroon/20 rounded px-1.5 py-0.25 font-mono">
-                                    {{ $pendingRate }}% Completed
-                                </span>
                             </div>
-                            <h4 class="font-bold text-gray-900 text-sm leading-snug">{{ $pending->title }}</h4>
+                            <p class="font-bold text-gray-900 text-sm leading-snug">{{ $pending->recommendation }}</p>
                             @if($pending->pending_document_link)
                                 <div class="text-[11px] font-mono text-gray-500 truncate">
                                     Proposed Evidence Link: <a href="{{ $pending->pending_document_link }}" target="_blank" class="text-hau-maroon hover:underline font-semibold">{{ $pending->pending_document_link }}</a>
@@ -148,7 +161,7 @@
                                     Approve
                                 </button>
                             </form>
-                            <button onclick="openRejectModal('{{ $pending->id }}', '{{ $pending->title }}')" class="inline-flex items-center px-3.5 py-1.5 border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-bold rounded-lg transition">
+                            <button onclick="openRejectModal('{{ $pending->id }}')" class="inline-flex items-center px-3.5 py-1.5 border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-bold rounded-lg transition">
                                 Reject
                             </button>
                         </div>
@@ -158,7 +171,7 @@
         </div>
     @endif
 
-    <!-- Summary Analytics & Checked Off Queue -->
+    <!-- Summary Analytics & Recently Complied Queue -->
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
         <!-- Program Compliance Summary Table -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
@@ -166,14 +179,14 @@
                 <div class="p-1.5 bg-hau-maroon/10 text-hau-maroon rounded-lg">
                     <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 002 2h2a2 2 0 002-2"></path></svg>
                 </div>
-                <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wider">Program Checklist Performance</h3>
+                <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wider">Program Compliance Performance</h3>
             </div>
             <div class="overflow-y-auto overflow-x-auto max-h-64 rounded-xl border border-gray-200 pr-1">
                 <table class="min-w-full divide-y divide-gray-200 text-xs relative">
                     <thead class="bg-gray-50 sticky top-0 z-10 shadow-sm">
                         <tr>
                             <th class="px-4 py-2.5 text-left font-bold text-gray-500 uppercase tracking-wider">Program</th>
-                            <th class="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-24">Completed</th>
+                            <th class="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-24">Accomplished</th>
                             <th class="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-24">Total</th>
                             <th class="px-4 py-2.5 text-center font-bold text-gray-500 uppercase tracking-wider w-24">Success Rate</th>
                         </tr>
@@ -203,31 +216,33 @@
             </div>
         </div>
 
-        <!-- Checked Off Checklist Queue -->
+        <!-- Recently Complied Recommendations -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4">
             <div class="flex items-center gap-2 border-b border-gray-100 pb-3 justify-between">
                 <h3 class="font-bold text-sm text-gray-900 uppercase tracking-wider flex items-center gap-2">
                     <div class="p-1.5 bg-emerald-50 text-emerald-700 rounded-lg">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
                     </div>
-                    Checked Off Checklist Queue
+                    Recently Complied Recommendations
                 </h3>
-                <span class="text-xs text-gray-500 font-semibold font-mono">{{ $recentlyCompletedRecommendations->count() }} Checked Off</span>
+                <span class="text-xs text-gray-500 font-semibold font-mono">{{ $recentlyCompletedRecommendations->count() }} Accomplished</span>
             </div>
             <div class="overflow-y-auto max-h-64 divide-y divide-gray-100 pr-1">
                 @forelse($recentlyCompletedRecommendations as $item)
                     <div class="py-2.5 flex items-start justify-between gap-3 text-xs">
                         <div class="space-y-0.5 min-w-0">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="px-1.5 py-0.25 rounded font-mono text-[9px] font-bold bg-hau-maroon/5 text-hau-maroon">{{ $item->complianceRecord->program->program_code ?? 'N/A' }}</span>
-                                <span class="text-[10px] text-gray-400 font-medium truncate max-w-[180px]">{{ $item->complianceRecord->title ?? 'N/A' }}</span>
+                                <span class="px-1.5 py-0.25 rounded font-mono text-[9px] font-bold bg-hau-maroon/5 text-hau-maroon">{{ $item->program->program_code ?? ($getSchoolCode($item->school) ?: 'General') }}</span>
+                                @if($item->accrediting_body)
+                                    <span class="text-[10px] text-gray-400 font-medium">{{ $item->accrediting_body }}</span>
+                                @endif
                             </div>
-                            <p class="text-gray-700 font-semibold truncate max-w-[320px]" title="{{ $item->text }}">{{ $item->text }}</p>
+                            <p class="text-gray-700 font-semibold truncate max-w-[320px]" title="{{ $item->recommendation }}">{{ $item->recommendation }}</p>
                         </div>
-                        <span class="text-[9px] text-gray-400 shrink-0 font-mono text-right leading-relaxed">{{ $item->completed_at ? $item->completed_at->format('M d h:i A') : $item->updated_at->format('M d h:i A') }}</span>
+                        <span class="text-[9px] text-gray-400 shrink-0 font-mono text-right leading-relaxed">{{ $item->updated_at->format('M d h:i A') }}</span>
                     </div>
                 @empty
-                    <div class="py-6 text-center text-gray-450 italic font-sans">No recommendations checked off yet.</div>
+                    <div class="py-6 text-center text-gray-450 italic font-sans">No recommendations marked accomplished yet.</div>
                 @endforelse
             </div>
         </div>
@@ -255,10 +270,6 @@
                     <button type="button" id="view-btn-matrix" onclick="setComplianceView('matrix')" class="px-2.5 py-1 text-xs font-bold rounded-lg text-gray-600 hover:bg-gray-200 flex items-center gap-1.5 transition" title="Cross-Tab / Matrix Grid View">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 10h18M3 14h18m-9-4v8m-7 0h14a2 2 0 002-2V6a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
                         <span>Matrix</span>
-                    </button>
-                    <button type="button" id="view-btn-board" onclick="setComplianceView('board')" class="px-2.5 py-1 text-xs font-bold rounded-lg text-gray-600 hover:bg-gray-200 flex items-center gap-1.5 transition" title="Kanban Stages Board">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17V7m0 10a2 2 0 01-2 2H5a2 2 0 01-2-2V7a2 2 0 012-2h2a2 2 0 012 2m0 10a2 2 0 002 2h2a2 2 0 002-2M9 7a2 2 0 012-2h2a2 2 0 012 2m0 10V7m0 10a2 2 0 002 2h2a2 2 0 002-2V7a2 2 0 00-2-2h-2a2 2 0 00-2 2"></path></svg>
-                        <span>Board</span>
                     </button>
                     <button type="button" id="view-btn-area" onclick="setComplianceView('area')" class="px-2.5 py-1 text-xs font-bold rounded-lg text-gray-600 hover:bg-gray-200 flex items-center gap-1.5 transition" title="Grouped by Accreditation Area">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"></path></svg>
@@ -290,17 +301,27 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
                     </svg>
                 </div>
-                <input type="text" id="comp-search" oninput="applyFilters(true)" placeholder="Search title, recommendation, responsible unit..." class="block w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm bg-gray-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon transition shadow-xs" />
+                <input type="text" id="comp-search" oninput="applyFilters(true)" placeholder="Search recommendation, area, responsible unit..." class="block w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl text-sm bg-gray-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon transition shadow-xs" />
             </div>
 
             <!-- Filter Dropdowns Grid -->
-            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3">
                 <!-- Accrediting Body filter -->
                 <div>
                     <select id="comp-body" onchange="applyFilters(true)" class="block w-full px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon transition cursor-pointer text-gray-700 font-medium truncate" title="All Accrediting Bodies">
                         <option value="">All Accrediting Bodies</option>
                         @foreach($bodies as $body)
                             <option value="{{ $body }}">{{ $body }}</option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <!-- General Instrument filter -->
+                <div>
+                    <select id="comp-general-area" onchange="applyFilters(true)" class="block w-full px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon transition cursor-pointer text-gray-700 font-medium truncate" title="All General Instrument Domains">
+                        <option value="">All General Instrument</option>
+                        @foreach($generalAreas as $ga)
+                            <option value="{{ $ga }}">{{ $ga }}</option>
                         @endforeach
                     </select>
                 </div>
@@ -329,9 +350,10 @@
                 <div>
                     <select id="comp-status" onchange="applyFilters(true)" class="block w-full px-3 py-2 border border-gray-300 rounded-xl text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon transition cursor-pointer text-gray-700 font-medium truncate" title="All Statuses">
                         <option value="">All Statuses</option>
-                        <option value="Compliant">Compliant</option>
-                        <option value="Non-Compliant">Non-Compliant</option>
-                        <option value="Pending">Pending</option>
+                        <option value="Resolution and Tracking">Resolution and Tracking</option>
+                        <option value="Pending Approval">Pending Approval</option>
+                        <option value="Accomplished">Accomplished</option>
+                        <option value="Not Accomplished">Not Accomplished</option>
                     </select>
                 </div>
 
@@ -360,13 +382,15 @@
     </div>
 
     <!-- Tasks Grid -->
-    <div id="compliance-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
+    <div id="compliance-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 hidden">
         @forelse ($complianceRecords as $c)
             @php
-                $leftBorderColor = 'border-l-4 border-l-hau-maroon';
-                if ($c->status === 'Compliant') {
+                $leftBorderColor = 'border-l-4 border-l-amber-500';
+                if ($c->status === 'Accomplished') {
                     $leftBorderColor = 'border-l-4 border-l-emerald-500';
-                } elseif ($c->status === 'Non-Compliant') {
+                } elseif ($c->status === 'Pending Approval') {
+                    $leftBorderColor = 'border-l-4 border-l-blue-500';
+                } elseif ($c->status === 'Not Accomplished') {
                     $leftBorderColor = 'border-l-4 border-l-rose-500';
                 } elseif ($c->due_date && $c->due_date->isPast()) {
                     $leftBorderColor = 'border-l-4 border-l-rose-400';
@@ -377,8 +401,6 @@
                  data-id="{{ $c->compliance_record_id }}"
                  data-program-id="{{ $c->program_id }}"
                  data-program-code="{{ $c->program->program_code ?? 'N/A' }}"
-                 data-title="{{ $c->title }}"
-                 data-desc="{{ $c->description }}"
                  data-status="{{ $c->status }}"
                  data-due="{{ $c->due_date ? $c->due_date->format('Y-m-d') : '' }}"
                  data-resp="{{ $c->responsible_unit }}"
@@ -395,11 +417,10 @@
                  data-recommendation="{{ $c->recommendation }}"
                  data-category="{{ $c->category }}"
                  data-area="{{ $c->area }}"
+                 data-general-area="{{ $c->general_area }}"
                  data-action-plan="{{ $c->action_plan }}"
                  data-visit-date="{{ $c->visit_date ? $c->visit_date->format('Y-m-d') : '' }}"
-                 data-workflow-stage="{{ $c->workflow_stage ?? 'recommendation_created' }}"
                  data-priority="{{ $c->priority ?? 'Medium' }}"
-                 data-recommendations="{{ $c->recommendationItems->toJson() }}"
                  data-assignments="{{ json_encode($c->assignments->map(fn($a) => [
                      'id' => $a->id,
                      'program_id' => $a->program_id,
@@ -415,8 +436,7 @@
                      'pending_document_link' => $a->pending_document_link,
                      'action_plan' => $a->action_plan,
                      'rejection_reason' => $a->rejection_reason,
-                 ])) }}"
-                 data-completion-rate="{{ $c->recommendationItems->count() > 0 ? round(($c->recommendationItems->where('is_completed', true)->count() / $c->recommendationItems->count()) * 100) : 0 }}">
+                 ])) }}">
                  
                  <!-- Top Body -->
                  <div class="p-5 space-y-3.5 flex-1 flex flex-col justify-between">
@@ -518,21 +538,29 @@
                                 
                                 <!-- Status Badge -->
                                 <span class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold
-                                    @if ($c->status == 'Compliant') bg-emerald-50 text-emerald-700 border border-emerald-100
-                                    @elseif ($c->status == 'Non-Compliant') bg-rose-50 text-rose-700 border border-rose-100
-                                    @else bg-gray-50 text-gray-600 border border-gray-200
+                                    @if ($c->status == 'Accomplished') bg-emerald-50 text-emerald-700 border border-emerald-100
+                                    @elseif ($c->status == 'Pending Approval') bg-blue-50 text-blue-700 border border-blue-100
+                                    @elseif ($c->status == 'Not Accomplished') bg-rose-50 text-rose-700 border border-rose-100
+                                    @else bg-amber-50 text-amber-700 border border-amber-200
                                     @endif">
                                     {{ $c->status }}
                                 </span>
                             </div>
                          </div>
 
-                         <!-- Area & Category Badges + Title -->
+                         <!-- Area & Category Badges + Recommendation -->
                          <div class="space-y-1.5">
-                             @if ($c->area || $c->category)
+                             @if ($c->general_area || $c->area || $c->category)
                                  <div class="flex flex-wrap gap-1 items-center">
+                                     @if($c->general_area)
+                                         @foreach(preg_split('/[;]+/', $c->general_area) as $gaTag)
+                                             @if(trim($gaTag) !== '')
+                                                 <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-indigo-50 text-indigo-700 tracking-wider uppercase border border-indigo-200/70" title="General Instrument Umbrella Domain">{{ trim($gaTag) }}</span>
+                                             @endif
+                                         @endforeach
+                                     @endif
                                      @if($c->area)
-                                         @foreach(preg_split('/[,;]+/', $c->area) as $areaTag)
+                                         @foreach(preg_split('/[;]+/', $c->area) as $areaTag)
                                              @if(trim($areaTag) !== '')
                                                  <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-100 text-slate-700 tracking-wider uppercase border border-slate-200/60">{{ trim($areaTag) }}</span>
                                              @endif
@@ -547,84 +575,8 @@
                                      @endif
                                  </div>
                              @endif
-                             <h4 class="font-bold text-gray-900 text-sm leading-snug line-clamp-2 hover:text-hau-maroon transition" title="{{ $c->title }}">{{ $c->title }}</h4>
+                             <p class="font-bold text-gray-900 text-sm leading-snug line-clamp-3 hover:text-hau-maroon transition" title="{{ $c->recommendation }}">{{ $c->recommendation }}</p>
                          </div>
-
-                         <!-- Design 3: Linear Chevron Ribbon -->
-                         @php
-                             $stage = $c->workflow_stage ?? 'recommendation_created';
-                             $stageIndices = [
-                                 'recommendation_created' => 0,
-                                 'action_plan_submitted'  => 1,
-                                 'admin_reviewing'        => 2,
-                                 'compliant'              => 3,
-                             ];
-                             $currentIdx = $stageIndices[$stage] ?? 0;
-                             $steps = [
-                                 ['num' => '01', 'label' => 'Rec', 'full' => 'Recommendation Logged'],
-                                 ['num' => '02', 'label' => 'Plan', 'full' => 'Action Plan Submitted'],
-                                 ['num' => '03', 'label' => 'Review', 'full' => 'Under Admin Review'],
-                                 ['num' => '04', 'label' => 'Done', 'full' => 'Compliant / Completed'],
-                             ];
-                         @endphp
-                         <div class="bg-gray-50/70 border border-gray-150/80 rounded-lg p-1.5 flex items-center justify-between gap-1 overflow-x-auto text-[10px]">
-                             @foreach($steps as $si => $st)
-                                 <div class="flex items-center gap-1 shrink-0 {{ $si === $currentIdx ? 'bg-white px-2 py-0.5 rounded shadow-2xs font-bold text-hau-maroon border border-gray-200' : ($si < $currentIdx ? 'text-emerald-700 font-semibold' : 'text-gray-400 font-normal') }}" title="{{ $st['full'] }}">
-                                     @if($si < $currentIdx)
-                                         <span class="text-emerald-600 font-bold">✓</span>
-                                     @else
-                                         <span class="font-mono text-[9px] opacity-70">{{ $st['num'] }}</span>
-                                     @endif
-                                     <span>{{ $st['label'] }}</span>
-                                 </div>
-
-                                 @if($si < count($steps) - 1)
-                                     <svg class="w-3 h-3 text-gray-300 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                                 @endif
-                             @endforeach
-                         </div>
-
-                         <!-- Recommendation Checklist Progress & Active Item -->
-                         @php
-                             $totalRecs = $c->recommendationItems->count();
-                             $completedRecs = $c->recommendationItems->where('is_completed', true)->count();
-                             $recPercentage = $totalRecs > 0 ? round(($completedRecs / $totalRecs) * 100) : 0;
-                             $pendingReco = $c->recommendationItems->firstWhere('is_completed', false) ?? $c->recommendationItems->first();
-                         @endphp
-                         @if ($totalRecs > 0)
-                             <div class="space-y-2 pt-0.5">
-                                 <div class="flex items-center justify-between text-[11px]">
-                                     <span class="font-bold text-gray-700 flex items-center gap-1.5">
-                                         <svg class="w-3.5 h-3.5 text-hau-maroon shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                                         Recommendations
-                                     </span>
-                                     <span class="font-mono font-bold text-hau-maroon">
-                                         <span class="completion-rate-{{ $c->id }}">{{ $recPercentage }}%</span>
-                                         <span class="text-gray-400 font-normal">({{ $completedRecs }}/{{ $totalRecs }})</span>
-                                     </span>
-                                 </div>
-                                 <!-- Completion Progress Bar -->
-                                 <div class="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden">
-                                     <div class="completion-bar bg-hau-maroon h-full rounded-full transition-all duration-300" id="bar-{{ $c->id }}" style="width: {{ $recPercentage }}%"></div>
-                                 </div>
-
-                                 @if($pendingReco)
-                                     <div class="flex items-center gap-2 bg-gray-50/60 p-1.5 rounded-md text-xs text-gray-600 border border-gray-150/70" onclick="event.stopPropagation()">
-                                         @if($role === 'QA Admin')
-                                             <input type="checkbox" class="w-3.5 h-3.5 rounded border-gray-300 text-hau-maroon focus:ring-hau-maroon cursor-pointer shrink-0" {{ $pendingReco->is_completed ? 'checked' : '' }} onchange="toggleRecommendation({{ $pendingReco->recommendation_item_id ?? $pendingReco->id }}, {{ $c->compliance_record_id ?? $c->id }})" title="QA Admin: Click to toggle" />
-                                         @else
-                                             <input type="checkbox" class="w-3.5 h-3.5 rounded border-gray-300 text-hau-maroon mt-0.5 cursor-not-allowed opacity-75 shrink-0" {{ $pendingReco->is_completed ? 'checked' : '' }} disabled title="Only QA Admin can directly check off items." />
-                                         @endif
-                                         <span class="truncate text-[11px] flex-1 {{ $pendingReco->is_completed ? 'line-through text-gray-400' : 'text-gray-700 font-medium' }}" title="{{ $pendingReco->text }}">
-                                             {{ $pendingReco->text }}
-                                         </span>
-                                         @if($totalRecs > 1)
-                                             <span class="text-[10px] text-hau-maroon font-bold shrink-0">+{{ $totalRecs - 1 }} more</span>
-                                         @endif
-                                     </div>
-                                 @endif
-                             </div>
-                         @endif
                      </div>
 
                      <!-- Smart Content Badges (Action Plan & Evidence Indicators if present) -->
@@ -672,7 +624,7 @@
                          </svg>
                          @if ($c->due_date)
                               <span class="font-mono whitespace-nowrap">Due: {{ $c->due_date->format('M d, Y') }}</span>
-                              @if($c->status !== 'Compliant')
+                              @if($c->status !== 'Accomplished')
                                   @if($c->due_date->isPast())
                                       <span class="text-rose-600 font-extrabold text-[10px] bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100 animate-pulse whitespace-nowrap shrink-0">Overdue!</span>
                                   @elseif($c->due_date->diffInDays(now()) <= 7)
@@ -720,16 +672,14 @@
     </div>
 
     <!-- ===== 1. ENHANCED TABLE VIEW ===== -->
-    <div id="compliance-table-view" class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden hidden">
+    <div id="compliance-table-view" class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
         <div class="overflow-x-auto">
             <table class="min-w-full divide-y divide-gray-200 text-xs">
                 <thead class="bg-gray-50 text-gray-500 font-bold uppercase tracking-wider text-[10px]">
                     <tr>
                         <th class="px-3 py-3 w-8 text-center"></th>
-                        <th class="px-4 py-3 text-left">Task Title &amp; Area</th>
+                        <th class="px-4 py-3 text-left">Recommendation &amp; Area</th>
                         <th class="px-4 py-3 text-left w-36">Unit / Program</th>
-                        <th class="px-4 py-3 text-left w-36">Stage</th>
-                        <th class="px-4 py-3 text-left w-36">Checklist</th>
                         <th class="px-4 py-3 text-center w-24">Priority</th>
                         <th class="px-4 py-3 text-center w-28">Status</th>
                         <th class="px-4 py-3 text-left w-32">Due Date</th>
@@ -739,37 +689,26 @@
                 <tbody class="divide-y divide-gray-100 bg-white" id="compliance-table-body">
                     @forelse($complianceRecords as $c)
                         @php
-                            $stage = $c->workflow_stage ?? 'recommendation_created';
-                            $stageLabels = [
-                                'recommendation_created' => '1: Rec Logged',
-                                'action_plan_submitted'  => '2: Action Plan',
-                                'admin_reviewing'        => '3: In Review',
-                                'compliant'              => '4: Compliant',
-                            ];
-                            $stageColor = [
-                                'recommendation_created' => 'bg-hau-maroon/5 text-hau-maroon border-hau-maroon/20',
-                                'action_plan_submitted'  => 'bg-amber-50 text-amber-800 border-amber-200',
-                                'admin_reviewing'        => 'bg-blue-50 text-blue-700 border-blue-200',
-                                'compliant'              => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                            ];
-                            $totalRecs = $c->recommendationItems->count();
-                            $completedRecs = $c->recommendationItems->where('is_completed', true)->count();
-                            $recRate = $totalRecs > 0 ? round(($completedRecs / $totalRecs) * 100) : 0;
                             $hasActionPlan = !empty(trim($c->action_plan ?? '')) && !str_contains(strtolower($c->action_plan), 'no action plan formulated');
                         @endphp
                         <tr class="hover:bg-gray-50/80 transition cursor-pointer table-task-row"
                             onclick="openDetailModal(document.querySelector('#compliance-grid > [data-id=\'{{ $c->compliance_record_id }}\']'))"
                             data-table-id="{{ $c->compliance_record_id }}">
                             <td class="px-3 py-3 text-center" onclick="event.stopPropagation(); toggleTableSubrow('{{ $c->compliance_record_id }}')">
-                                <button type="button" class="p-1 text-gray-400 hover:text-hau-maroon rounded transition" title="Toggle Checklist & Details">
+                                <button type="button" class="p-1 text-gray-400 hover:text-hau-maroon rounded transition" title="Toggle Recommendation &amp; Action Plan">
                                     <svg class="w-3.5 h-3.5 transform transition-transform duration-200" id="subrow-chevron-{{ $c->compliance_record_id }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
                                 </button>
                             </td>
-                            <td class="px-4 py-3 space-y-0.5 max-w-xs">
-                                <div class="font-bold text-gray-900 text-xs hover:text-hau-maroon transition line-clamp-1" title="{{ $c->title }}">
-                                    {{ $c->title }}
+                            <td class="px-4 py-3 space-y-0.5 max-w-md">
+                                <div class="font-bold text-gray-900 text-xs hover:text-hau-maroon transition line-clamp-2" title="{{ $c->recommendation }}">
+                                    {{ $c->recommendation }}
                                 </div>
                                 <div class="flex items-center gap-1.5 flex-wrap">
+                                    @if($c->general_area)
+                                        <span class="text-[9px] font-bold text-indigo-700 bg-indigo-50 px-1.5 py-0.5 rounded border border-indigo-200/70 truncate max-w-[220px]" title="General Instrument: {{ $c->general_area }}">
+                                            {{ $c->general_area }}
+                                        </span>
+                                    @endif
                                     @if($c->area)
                                         <span class="text-[9px] font-semibold text-gray-500 bg-gray-100 px-1.5 py-0.5 rounded border border-gray-200/60 truncate max-w-[200px]">
                                             {{ $c->area }}
@@ -792,22 +731,6 @@
                                     </span>
                                 @endif
                             </td>
-                            <td class="px-4 py-3">
-                                <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border {{ $stageColor[$stage] ?? 'bg-gray-50 text-gray-600 border-gray-200' }}">
-                                    {{ $stageLabels[$stage] ?? '1: Rec Logged' }}
-                                </span>
-                            </td>
-                            <td class="px-4 py-3">
-                                <div class="space-y-1 w-full max-w-[120px]">
-                                    <div class="flex items-center justify-between text-[10px] font-mono">
-                                        <span class="font-bold text-hau-maroon">{{ $recRate }}%</span>
-                                        <span class="text-gray-400">({{ $completedRecs }}/{{ $totalRecs }})</span>
-                                    </div>
-                                    <div class="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden">
-                                        <div class="bg-hau-maroon h-full rounded-full" style="width: {{ $recRate }}%"></div>
-                                    </div>
-                                </div>
-                            </td>
                             <td class="px-4 py-3 text-center">
                                 <span class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold
                                     @if ($c->priority === 'Critical') bg-rose-50 text-rose-700 border border-rose-200
@@ -820,9 +743,10 @@
                             </td>
                             <td class="px-4 py-3 text-center">
                                 <span class="inline-flex px-2.5 py-0.5 rounded-full text-[10px] font-bold
-                                    @if ($c->status == 'Compliant') bg-emerald-50 text-emerald-700 border border-emerald-100
-                                    @elseif ($c->status == 'Non-Compliant') bg-rose-50 text-rose-700 border border-rose-100
-                                    @else bg-gray-50 text-gray-600 border border-gray-200
+                                    @if ($c->status == 'Accomplished') bg-emerald-50 text-emerald-700 border border-emerald-100
+                                    @elseif ($c->status == 'Pending Approval') bg-blue-50 text-blue-700 border border-blue-100
+                                    @elseif ($c->status == 'Not Accomplished') bg-rose-50 text-rose-700 border border-rose-100
+                                    @else bg-amber-50 text-amber-700 border border-amber-200
                                     @endif">
                                     {{ $c->status }}
                                 </span>
@@ -830,7 +754,7 @@
                             <td class="px-4 py-3 text-gray-500 font-mono text-[11px] whitespace-nowrap">
                                 @if($c->due_date)
                                     {{ $c->due_date->format('M d, Y') }}
-                                    @if($c->status !== 'Compliant' && $c->due_date->isPast())
+                                    @if($c->status !== 'Accomplished' && $c->due_date->isPast())
                                         <span class="text-rose-600 font-bold block text-[9px]">Overdue</span>
                                     @endif
                                 @else
@@ -861,35 +785,19 @@
                                 </div>
                             </td>
                         </tr>
-                        <!-- Expandable Sub-Row for Checklist & Action Plan -->
+                        <!-- Expandable Sub-Row for Full Recommendation & Action Plan -->
                         <tr id="subrow-{{ $c->compliance_record_id }}" class="bg-gray-50/70 border-b border-gray-100 hidden" data-table-subrow-id="{{ $c->compliance_record_id }}">
-                            <td colspan="9" class="px-6 py-4 space-y-3">
+                            <td colspan="7" class="px-6 py-4 space-y-3">
                                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <!-- Recommendations Checklist -->
+                                    <!-- Full Recommendation -->
                                     <div class="space-y-2 bg-white p-3 rounded-xl border border-gray-200">
                                         <div class="flex items-center justify-between text-xs font-bold text-gray-700">
-                                            <span class="flex items-center gap-1.5">
-                                                <svg class="w-3.5 h-3.5 text-hau-maroon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                                                Recommendations ({{ $completedRecs }}/{{ $totalRecs }})
+                                            <span class="flex items-center gap-1.5 text-hau-maroon">
+                                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                                Accreditor Recommendation
                                             </span>
-                                            <span class="text-hau-maroon font-mono">{{ $recRate }}% Done</span>
                                         </div>
-                                        @if($c->recommendationItems->isNotEmpty())
-                                            <div class="space-y-1.5 max-h-40 overflow-y-auto pr-1 text-xs">
-                                                @foreach($c->recommendationItems as $recItem)
-                                                    <div class="flex items-start gap-2 p-1.5 rounded-lg bg-gray-50 border border-gray-150/60">
-                                                        @if($role === 'QA Admin')
-                                                            <input type="checkbox" {{ $recItem->is_completed ? 'checked' : '' }} onchange="toggleRecommendation({{ $recItem->recommendation_item_id ?? $recItem->id }}, {{ $c->compliance_record_id }})" class="w-3.5 h-3.5 rounded border-gray-300 text-hau-maroon focus:ring-hau-maroon mt-0.5 cursor-pointer shrink-0" />
-                                                        @else
-                                                            <input type="checkbox" {{ $recItem->is_completed ? 'checked' : '' }} disabled class="w-3.5 h-3.5 rounded border-gray-300 text-hau-maroon mt-0.5 opacity-75 cursor-not-allowed shrink-0" />
-                                                        @endif
-                                                        <span class="text-gray-700 {{ $recItem->is_completed ? 'line-through text-gray-400' : '' }} flex-1 leading-snug">{{ $recItem->text }}</span>
-                                                    </div>
-                                                @endforeach
-                                            </div>
-                                        @else
-                                            <p class="text-gray-400 text-xs italic">No specific recommendations recorded.</p>
-                                        @endif
+                                        <p class="text-xs text-gray-700 leading-relaxed whitespace-pre-line">{{ $c->recommendation }}</p>
                                     </div>
 
                                     <!-- Action Plan & Evidence Summary -->
@@ -917,9 +825,12 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="9" class="text-center py-8 text-gray-400">No compliance items logged yet.</td>
+                            <td colspan="7" class="text-center py-8 text-gray-400">No compliance recommendations logged yet.</td>
                         </tr>
                     @endforelse
+                    <tr id="table-no-matches-row" class="hidden">
+                        <td colspan="7" class="text-center py-12 text-gray-400 text-sm">No compliance items match your filters.</td>
+                    </tr>
                 </tbody>
             </table>
         </div>
@@ -930,22 +841,6 @@
         @forelse($complianceRecords as $c)
             @php
                 $gridData = $c->getMatrixGridData();
-                $stage = $c->workflow_stage ?? 'recommendation_created';
-                $stageLabels = [
-                    'recommendation_created' => '1: Rec Logged',
-                    'action_plan_submitted'  => '2: Action Plan',
-                    'admin_reviewing'        => '3: In Review',
-                    'compliant'              => '4: Compliant',
-                ];
-                $stageColor = [
-                    'recommendation_created' => 'bg-hau-maroon/5 text-hau-maroon border-hau-maroon/20',
-                    'action_plan_submitted'  => 'bg-amber-50 text-amber-800 border-amber-200',
-                    'admin_reviewing'        => 'bg-blue-50 text-blue-700 border-blue-200',
-                    'compliant'              => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                ];
-                $totalRecs = $c->recommendationItems->count();
-                $completedRecs = $c->recommendationItems->where('is_completed', true)->count();
-                $recRate = $totalRecs > 0 ? round(($completedRecs / $totalRecs) * 100) : 0;
             @endphp
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden hover:shadow-md transition matrix-task-card"
                  data-matrix-id="{{ $c->compliance_record_id }}">
@@ -954,7 +849,7 @@
                     <div class="space-y-1">
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold font-mono bg-hau-maroon text-white">
-                                Task #{{ $c->compliance_record_id }}
+                                Rec #{{ $c->compliance_record_id }}
                             </span>
                             @if($c->accrediting_body)
                                 <span class="inline-flex px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-800 border border-amber-200">
@@ -971,14 +866,11 @@
                                     {{ $c->category }}
                                 </span>
                             @endif
-                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold border {{ $stageColor[$stage] ?? 'bg-gray-50 text-gray-600 border-gray-200' }}">
-                                {{ $stageLabels[$stage] ?? '1: Rec Logged' }}
-                            </span>
                         </div>
-                        <h4 class="text-sm font-black text-gray-900 hover:text-hau-maroon transition cursor-pointer"
+                        <p class="text-sm font-black text-gray-900 hover:text-hau-maroon transition cursor-pointer"
                             onclick="openDetailModal(document.querySelector('#compliance-grid > [data-id=\'{{ $c->compliance_record_id }}\']'))">
-                            {{ $c->title }}
-                        </h4>
+                            {{ $c->recommendation }}
+                        </p>
                     </div>
 
                     <!-- Overall Rollup Status & Quick Actions -->
@@ -1110,9 +1002,9 @@
                                                             Submit Revision
                                                         </button>
                                                     @else
-                                                        {{-- Pending submission --}}
-                                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
-                                                            Pending
+                                                        {{-- Resolution and Tracking --}}
+                                                        <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-medium bg-amber-50 text-amber-700 border border-amber-200">
+                                                            Resolution &amp; Tracking
                                                         </span>
                                                         <button type="button"
                                                                 onclick="openCellSubmitModal({{ $cell->id }}, {{ $c->compliance_record_id }}, '{{ addslashes($schoolName) }}', '{{ addslashes($u['name']) }}', '')"
@@ -1139,7 +1031,7 @@
                                                      style="width: {{ $row['rate'] }}%"></div>
                                             </div>
                                             <span class="inline-flex px-1.5 py-0.25 rounded text-[9px] font-extrabold {{ $row['is_complete'] ? 'bg-emerald-100 text-emerald-800' : ($row['completed_count'] > 0 ? 'bg-amber-100 text-amber-800' : 'bg-gray-150 text-gray-600') }}">
-                                                {{ $row['is_complete'] ? '100% Done' : ($row['completed_count'] > 0 ? 'In Progress' : 'Pending') }}
+                                                {{ $row['is_complete'] ? '100% Accomplished' : ($row['completed_count'] > 0 ? 'In Progress' : 'Resolution & Tracking') }}
                                             </span>
                                         </div>
                                     </td>
@@ -1154,177 +1046,39 @@
                 No compliance tasks logged yet.
             </div>
         @endforelse
-    </div>
-    <div id="compliance-board-view" class="hidden">
-        @php
-            $stagesConfig = [
-                'recommendation_created' => [
-                    'title' => '01 Recommendation Logged',
-                    'sub' => 'New findings & recs',
-                    'badge' => 'bg-hau-maroon/10 text-hau-maroon border-hau-maroon/20',
-                    'header_bg' => 'border-t-4 border-t-hau-maroon bg-white',
-                    'id_count' => 'board-count-rec',
-                ],
-                'action_plan_submitted' => [
-                    'title' => '02 Action Plan Formulated',
-                    'sub' => 'Plan formulated / in progress',
-                    'badge' => 'bg-amber-50 text-amber-800 border-amber-200',
-                    'header_bg' => 'border-t-4 border-t-amber-500 bg-white',
-                    'id_count' => 'board-count-plan',
-                ],
-                'admin_reviewing' => [
-                    'title' => '03 Under QA Review',
-                    'sub' => 'Evidence submitted for audit',
-                    'badge' => 'bg-blue-50 text-blue-700 border-blue-200',
-                    'header_bg' => 'border-t-4 border-t-blue-500 bg-white',
-                    'id_count' => 'board-count-review',
-                ],
-                'compliant' => [
-                    'title' => '04 Compliant / Completed',
-                    'sub' => 'Fully verified & closed',
-                    'badge' => 'bg-emerald-50 text-emerald-700 border-emerald-200',
-                    'header_bg' => 'border-t-4 border-t-emerald-500 bg-white',
-                    'id_count' => 'board-count-compliant',
-                ],
-            ];
-        @endphp
-
-        <!-- Vertical Stack of Stage Sections with Internal Vertical Scrolling -->
-        <div class="space-y-4">
-            @foreach($stagesConfig as $stKey => $stMeta)
-                @php
-                    $stageRecords = $complianceRecords->filter(fn($r) => ($r->workflow_stage ?? 'recommendation_created') === $stKey);
-                    $slugStage = Str::slug($stKey);
-                @endphp
-                <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden" data-board-column="{{ $stKey }}" id="board-stage-card-{{ $slugStage }}">
-                    <!-- Stage Header (Click to Collapse/Expand) -->
-                    <div class="p-4 {{ $stMeta['header_bg'] }} border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer hover:bg-gray-50/80 transition shadow-2xs"
-                         onclick="toggleBoardStage('{{ $slugStage }}')">
-                        <div class="flex items-center gap-3">
-                            <div class="space-y-0.5 min-w-0">
-                                <h4 class="text-sm font-black text-gray-900 tracking-tight uppercase flex items-center gap-2">
-                                    <span>{{ $stMeta['title'] }}</span>
-                                    <span id="{{ $stMeta['id_count'] }}" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-mono font-bold {{ $stMeta['badge'] }}">
-                                        {{ $stageRecords->count() }} Task(s)
-                                    </span>
-                                </h4>
-                                <p class="text-xs text-gray-400 font-medium">{{ $stMeta['sub'] }}</p>
-                            </div>
-                        </div>
-
-                        <div class="flex items-center gap-3 shrink-0">
-                            <span class="text-[11px] text-gray-400 font-semibold hidden sm:inline">Click to collapse/expand</span>
-                            <svg class="w-5 h-5 text-gray-400 transform transition-transform duration-200 board-chevron-icon" id="board-chevron-{{ $slugStage }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
-                        </div>
-                    </div>
-
-                    <!-- Scrollable Cards Container (Vertical Scroll per Stage) -->
-                    <div class="p-4 overflow-y-auto max-h-[460px] custom-scrollbar board-cards-container" id="board-stage-body-{{ $slugStage }}" data-stage-container="{{ $stKey }}">
-                        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
-                            @forelse($stageRecords as $c)
-                                @php
-                                    $totalRecs = $c->recommendationItems->count();
-                                    $completedRecs = $c->recommendationItems->where('is_completed', true)->count();
-                                    $recRate = $totalRecs > 0 ? round(($completedRecs / $totalRecs) * 100) : 0;
-                                @endphp
-                                <div class="bg-gray-50/60 rounded-xl p-3.5 border border-gray-200/80 shadow-xs hover:shadow-md hover:border-hau-maroon/40 hover:bg-white transition cursor-pointer space-y-2.5 flex flex-col justify-between board-item-card"
-                                     onclick="openDetailModal(document.querySelector('#compliance-grid > [data-id=\'{{ $c->compliance_record_id }}\']'))"
-                                     data-board-id="{{ $c->compliance_record_id }}"
-                                     data-board-stage="{{ $stKey }}">
-                                    
-                                    <div class="space-y-2">
-                                        <!-- Tags Top -->
-                                        <div class="flex items-center justify-between gap-1.5 flex-wrap">
-                                            <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold font-mono bg-hau-maroon/5 text-hau-maroon">
-                                                {{ $c->program->program_code ?? ($getSchoolCode($c->school) ?: ($c->responsible_unit ?? 'General')) }}
-                                            </span>
-                                            <div class="flex items-center gap-1">
-                                                <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold
-                                                    @if ($c->priority === 'Critical') bg-rose-50 text-rose-700 border border-rose-200
-                                                    @elseif ($c->priority === 'High') bg-amber-50 text-amber-800 border border-amber-200
-                                                    @elseif ($c->priority === 'Low') bg-slate-100 text-slate-600 border border-slate-200
-                                                    @else bg-blue-50 text-blue-700 border border-blue-150
-                                                    @endif">
-                                                    {{ $c->priority ?? 'Medium' }}
-                                                </span>
-                                                @if($c->accrediting_body)
-                                                    <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-800">
-                                                        {{ $c->accrediting_body }}
-                                                    </span>
-                                                @endif
-                                            </div>
-                                        </div>
-
-                                        <!-- Title -->
-                                        <h5 class="text-xs font-bold text-gray-900 leading-snug line-clamp-2 hover:text-hau-maroon transition" title="{{ $c->title }}">
-                                            {{ $c->title }}
-                                        </h5>
-
-                                        <!-- Area Badge -->
-                                        @if($c->area)
-                                            <div class="text-[9px] text-gray-500 font-semibold bg-white px-1.5 py-0.5 rounded border border-gray-200 truncate">
-                                                {{ $c->area }}
-                                            </div>
-                                        @endif
-
-                                        <!-- Checklist Progress Bar -->
-                                        @if($totalRecs > 0)
-                                            <div class="space-y-1">
-                                                <div class="flex items-center justify-between text-[10px] font-mono">
-                                                    <span class="text-gray-500">Recs: {{ $completedRecs }}/{{ $totalRecs }}</span>
-                                                    <span class="font-bold text-hau-maroon">{{ $recRate }}%</span>
-                                                </div>
-                                                <div class="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
-                                                    <div class="bg-hau-maroon h-full rounded-full" style="width: {{ $recRate }}%"></div>
-                                                </div>
-                                            </div>
-                                        @endif
-                                    </div>
-
-                                    <!-- Footer: Due Date & Actions -->
-                                    <div class="pt-2 border-t border-gray-200/60 flex items-center justify-between gap-1 text-[10px] text-gray-400">
-                                        <div class="flex items-center gap-1 font-mono">
-                                            <svg class="w-3 h-3 text-gray-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
-                                            @if($c->due_date)
-                                                <span class="{{ $c->status !== 'Compliant' && $c->due_date->isPast() ? 'text-rose-600 font-bold' : '' }}">{{ $c->due_date->format('M d, Y') }}</span>
-                                            @else
-                                                <span>No due date</span>
-                                            @endif
-                                        </div>
-                                        <span class="text-hau-maroon font-bold hover:underline">View &rarr;</span>
-                                    </div>
-                                </div>
-                            @empty
-                                <div class="col-span-full py-8 text-center text-xs text-gray-400 italic board-empty-indicator">
-                                    No items in this stage.
-                                </div>
-                            @endforelse
-                            <div class="col-span-full py-8 text-center text-xs text-gray-400 italic board-no-match-indicator hidden">
-                                No matching items in this stage.
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            @endforeach
+        <div id="matrix-no-matches-row" class="bg-white rounded-2xl p-12 text-center border border-gray-200 shadow-sm text-gray-400 text-sm hidden">
+            No compliance items match your filters.
         </div>
     </div>
 
     <!-- ===== 3. GROUPED BY ACCREDITATION AREA VIEW ===== -->
     <div id="compliance-area-view" class="space-y-4 hidden">
-        <!-- Accrediting Body Sub-Pills Bar -->
-        <div class="bg-white rounded-2xl p-3.5 border border-gray-200 shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div class="flex items-center gap-2.5">
-                <div class="p-2 bg-hau-maroon/10 text-hau-maroon rounded-xl shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+        <!-- Accrediting Body Sub-Pills & Grouping Mode Bar -->
+        <div class="bg-white rounded-2xl p-3.5 border border-gray-200 shadow-2xs flex flex-col gap-3">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-2 bg-hau-maroon/10 text-hau-maroon rounded-xl shrink-0">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>
+                    </div>
+                    <div>
+                        <span class="text-xs font-black text-gray-800 uppercase tracking-wider block">Accreditation Standards &amp; General Instrument</span>
+                        <span class="text-[10px] text-gray-400">Switch between Specific Body Areas or cross-body General Instrument umbrella domains.</span>
+                    </div>
                 </div>
-                <div>
-                    <span class="text-xs font-black text-gray-800 uppercase tracking-wider block">Accreditation Standards &amp; Taxonomy</span>
-                    <span class="text-[10px] text-gray-400">Select an accrediting body to inspect its specific area criteria and survey standards.</span>
+
+                <!-- Grouping Mode Toggle -->
+                <div class="flex items-center gap-1.5 bg-gray-100 p-1 rounded-xl border border-gray-200 self-start md:self-auto">
+                    <button type="button" id="area-mode-btn-specific" onclick="setAreaGroupingMode('specific')" class="px-3 py-1 text-xs font-bold rounded-lg bg-hau-maroon text-white shadow-2xs transition cursor-pointer">
+                        Specific Body Areas
+                    </button>
+                    <button type="button" id="area-mode-btn-general" onclick="setAreaGroupingMode('general')" class="px-3 py-1 text-xs font-bold rounded-lg text-gray-600 hover:bg-gray-200 transition cursor-pointer">
+                        General Instrument (Umbrella)
+                    </button>
                 </div>
             </div>
 
-            <!-- Pill Buttons -->
-            <div class="flex items-center gap-1.5 flex-wrap" id="area-body-pills">
+            <!-- Pill Buttons (Specific Body Filter) -->
+            <div class="flex items-center gap-1.5 flex-wrap pt-2 border-t border-gray-100" id="area-body-pills">
                 <button type="button" onclick="setAreaBodyFilter('all')" data-body-pill="all" class="px-3 py-1 text-xs font-bold rounded-xl bg-hau-maroon text-white shadow-2xs flex items-center gap-1.5 transition">
                     <span>All Bodies</span>
                     <span class="font-mono text-[10px] opacity-80" id="area-pill-count-all">({{ $complianceRecords->count() }})</span>
@@ -1343,6 +1097,9 @@
             </div>
         </div>
 
+        <!-- A. Specific Accrediting Body Area Groups -->
+        <div id="area-specific-section" class="space-y-4">
+
         @php
             $groupedByBodyAndArea = $complianceRecords->groupBy(function($item) {
                 $body = trim($item->accrediting_body ?: 'General Standards');
@@ -1357,10 +1114,8 @@
                 $bodyName = $parts[0] ?? 'General Standards';
                 $areaName = $parts[1] ?? 'Uncategorized Area';
 
-                $areaTotalRecs = $areaRecords->sum(fn($r) => $r->recommendationItems->count());
-                $areaCompletedRecs = $areaRecords->sum(fn($r) => $r->recommendationItems->where('is_completed', true)->count());
-                $areaRate = $areaTotalRecs > 0 ? round(($areaCompletedRecs / $areaTotalRecs) * 100) : 0;
-                $areaCompliantCount = $areaRecords->where('status', 'Compliant')->count();
+                $areaCompliantCount = $areaRecords->where('status', 'Accomplished')->count();
+                $areaRate = $areaRecords->count() > 0 ? round(($areaCompliantCount / $areaRecords->count()) * 100) : 0;
                 $slugArea = Str::slug($groupKey);
             @endphp
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden area-group-card"
@@ -1381,10 +1136,10 @@
                                 </span>
                                 <span>{{ $areaName }}</span>
                                 <span class="text-xs font-mono font-bold bg-white text-hau-maroon px-2 py-0.5 rounded-full border border-gray-200 shadow-2xs area-item-counter">
-                                    {{ $areaRecords->count() }} Task(s)
+                                    {{ $areaRecords->count() }} Item(s)
                                 </span>
                             </h3>
-                            <p class="text-[11px] text-gray-400 font-medium">Compliance: {{ $areaCompliantCount }}/{{ $areaRecords->count() }} Compliant &bull; {{ $areaRate }}% Checklist completion</p>
+                            <p class="text-[11px] text-gray-400 font-medium">Compliance: {{ $areaCompliantCount }}/{{ $areaRecords->count() }} Accomplished ({{ $areaRate }}%)</p>
                         </div>
                     </div>
 
@@ -1406,11 +1161,6 @@
                 <div class="p-4 space-y-3 area-body-content" id="area-body-{{ $slugArea }}">
                     <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                         @foreach($areaRecords as $c)
-                            @php
-                                $totalRecs = $c->recommendationItems->count();
-                                $completedRecs = $c->recommendationItems->where('is_completed', true)->count();
-                                $recRate = $totalRecs > 0 ? round(($completedRecs / $totalRecs) * 100) : 0;
-                            @endphp
                             <div class="bg-white rounded-xl p-4 border border-gray-200 shadow-xs hover:shadow-md hover:border-hau-maroon/40 transition cursor-pointer space-y-3 flex flex-col justify-between area-item-card"
                                  onclick="openDetailModal(document.querySelector('#compliance-grid > [data-id=\'{{ $c->compliance_record_id }}\']'))"
                                  data-area-item-id="{{ $c->compliance_record_id }}"
@@ -1421,27 +1171,17 @@
                                             {{ $c->program->program_code ?? ($getSchoolCode($c->school) ?: ($c->responsible_unit ?? 'General')) }}
                                         </span>
                                         <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold
-                                            @if ($c->status == 'Compliant') bg-emerald-50 text-emerald-700 border border-emerald-100
-                                            @elseif ($c->status == 'Non-Compliant') bg-rose-50 text-rose-700 border border-rose-100
-                                            @else bg-gray-50 text-gray-600 border border-gray-200
+                                            @if ($c->status == 'Accomplished') bg-emerald-50 text-emerald-700 border border-emerald-100
+                                            @elseif ($c->status == 'Pending Approval') bg-blue-50 text-blue-700 border border-blue-100
+                                            @elseif ($c->status == 'Not Accomplished') bg-rose-50 text-rose-700 border border-rose-100
+                                            @else bg-amber-50 text-amber-700 border border-amber-200
                                             @endif">
                                             {{ $c->status }}
                                         </span>
                                     </div>
-                                    <h5 class="text-xs font-bold text-gray-900 leading-snug line-clamp-2 hover:text-hau-maroon transition" title="{{ $c->title }}">
-                                        {{ $c->title }}
-                                    </h5>
-                                    @if($totalRecs > 0)
-                                        <div class="space-y-1">
-                                            <div class="flex items-center justify-between text-[10px] font-mono">
-                                                <span class="text-gray-500">Checklist: {{ $completedRecs }}/{{ $totalRecs }}</span>
-                                                <span class="font-bold text-hau-maroon">{{ $recRate }}%</span>
-                                            </div>
-                                            <div class="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden">
-                                                <div class="bg-hau-maroon h-full rounded-full" style="width: {{ $recRate }}%"></div>
-                                            </div>
-                                        </div>
-                                    @endif
+                                    <p class="text-xs font-bold text-gray-900 leading-snug line-clamp-3 hover:text-hau-maroon transition" title="{{ $c->recommendation }}">
+                                        {{ $c->recommendation }}
+                                    </p>
                                 </div>
                                 <div class="pt-2 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-400 font-mono">
                                     <span>{{ $c->due_date ? $c->due_date->format('M d, Y') : 'No deadline' }}</span>
@@ -1457,6 +1197,108 @@
                 No compliance items logged.
             </div>
         @endforelse
+        <div id="area-no-matches-row" class="bg-white rounded-2xl p-12 text-center text-gray-400 border border-gray-200 text-sm hidden">
+            No compliance items match your filters.
+        </div>
+        </div>
+
+        <!-- B. General Instrument Cross-Body Groups -->
+        <div id="area-general-instrument-section" class="space-y-4 hidden">
+            @forelse($generalInstrumentSummary as $gi)
+                @php
+                    $slugGi = Str::slug($gi->domain);
+                @endphp
+                <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden general-area-group-card"
+                     data-gi-domain="{{ strtolower($gi->domain) }}"
+                     id="gi-card-{{ $slugGi }}">
+                    <div class="p-4 bg-gray-50/90 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer hover:bg-gray-100/80 transition"
+                         onclick="toggleAreaAccordion('gi-{{ $slugGi }}')">
+                        <div class="flex items-center gap-3">
+                            <div class="p-2 bg-indigo-700 text-white rounded-xl shadow-xs shrink-0">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                            </div>
+                            <div>
+                                <h3 class="text-sm font-bold text-gray-900 flex items-center gap-2 flex-wrap">
+                                    <span>{{ $gi->domain }}</span>
+                                    <span class="text-xs font-mono font-bold bg-white text-hau-maroon px-2 py-0.5 rounded-full border border-gray-200 shadow-2xs gi-item-counter">
+                                        {{ $gi->total }} Item(s)
+                                    </span>
+                                    @foreach($gi->bodies as $bCode)
+                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200">{{ $bCode }}</span>
+                                    @endforeach
+                                </h3>
+                                <p class="text-[11px] text-gray-400 font-medium">Cross-body rate: {{ $gi->accomplished }}/{{ $gi->total }} Accomplished ({{ $gi->rate }}%)</p>
+                            </div>
+                        </div>
+
+                        <div class="flex items-center gap-4 shrink-0">
+                            <div class="w-32 hidden sm:block">
+                                <div class="flex items-center justify-between text-[10px] font-mono font-bold text-gray-600 mb-1">
+                                    <span>Progress</span>
+                                    <span class="text-hau-maroon">{{ $gi->rate }}%</span>
+                                </div>
+                                <div class="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
+                                    <div class="bg-hau-maroon h-full rounded-full" style="width: {{ $gi->rate }}%"></div>
+                                </div>
+                            </div>
+                            <svg class="w-5 h-5 text-gray-400 transform transition-transform duration-200" id="area-chevron-gi-{{ $slugGi }}" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+                        </div>
+                    </div>
+
+                    <div class="p-4 space-y-3" id="area-body-gi-{{ $slugGi }}">
+                        @if($gi->records->isEmpty())
+                            <div class="py-4 text-center text-xs text-gray-400 italic">No compliance recommendations mapped to this General Instrument domain yet.</div>
+                        @else
+                            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                                @foreach($gi->records as $c)
+                                    <div class="bg-white rounded-xl p-4 border border-gray-200 shadow-xs hover:shadow-md hover:border-hau-maroon/40 transition cursor-pointer space-y-2.5 flex flex-col justify-between gi-item-card"
+                                         onclick="openDetailModal(document.querySelector('#compliance-grid > [data-id=\'{{ $c->compliance_record_id }}\']'))"
+                                         data-gi-item-id="{{ $c->compliance_record_id }}">
+                                        <div class="space-y-2">
+                                            <div class="flex items-center justify-between gap-1.5 flex-wrap">
+                                                <div class="flex items-center gap-1 flex-wrap">
+                                                    <span class="inline-flex px-1.5 py-0.5 rounded text-[9px] font-bold font-mono bg-hau-maroon/5 text-hau-maroon">
+                                                        {{ $c->program->program_code ?? ($getSchoolCode($c->school) ?: ($c->responsible_unit ?? 'General')) }}
+                                                    </span>
+                                                    @if($c->accrediting_body)
+                                                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200">{{ $c->accrediting_body }}</span>
+                                                    @endif
+                                                </div>
+                                                <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold
+                                                    @if ($c->status == 'Accomplished') bg-emerald-50 text-emerald-700 border border-emerald-100
+                                                    @elseif ($c->status == 'Pending Approval') bg-blue-50 text-blue-700 border border-blue-100
+                                                    @elseif ($c->status == 'Not Accomplished') bg-rose-50 text-rose-700 border border-rose-100
+                                                    @else bg-amber-50 text-amber-700 border border-amber-200
+                                                    @endif">
+                                                    {{ $c->status }}
+                                                </span>
+                                            </div>
+                                            @if($c->area)
+                                                <div class="text-[9px] font-semibold text-gray-500 bg-gray-50 px-1.5 py-0.5 rounded border border-gray-200 truncate" title="{{ $c->area }}">{{ $c->area }}</div>
+                                            @endif
+                                            <p class="text-xs font-bold text-gray-900 leading-snug line-clamp-3 hover:text-hau-maroon transition" title="{{ $c->recommendation }}">
+                                                {{ $c->recommendation }}
+                                            </p>
+                                        </div>
+                                        <div class="pt-2 border-t border-gray-100 flex items-center justify-between text-[10px] text-gray-400 font-mono">
+                                            <span>{{ $c->due_date ? $c->due_date->format('M d, Y') : 'No deadline' }}</span>
+                                            <span class="text-hau-maroon font-bold font-sans">Details &rarr;</span>
+                                        </div>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+                    </div>
+                </div>
+            @empty
+                <div class="bg-white rounded-2xl p-12 text-center text-gray-400 border border-gray-200 text-sm">
+                    No General Instrument domains configured.
+                </div>
+            @endforelse
+            <div id="gi-no-matches-row" class="bg-white rounded-2xl p-12 text-center text-gray-400 border border-gray-200 text-sm hidden">
+                No compliance items match your filters.
+            </div>
+        </div>
     </div>
 
     <!-- ===== PAGINATION BAR ===== -->
@@ -1644,7 +1486,7 @@
                         </div>
                         <div>
                             <label class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5 flex justify-between items-center">
-                                <span>Areas</span>
+                                <span id="add-area-label">Areas / Criteria / Principles</span>
                                 <span class="text-[9px] text-amber-600 font-bold normal-case block" id="add-area-notice">⚠️ Select Body first</span>
                             </label>
                             <div id="add-areas-list" class="space-y-1.5">
@@ -1659,19 +1501,50 @@
                             </div>
                             <button type="button" onclick="addAreaRow('add-areas-list')" class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-hau-maroon hover:text-hau-maroon-light transition">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                                Add another area
+                                <span id="add-area-btn-text">Add another area</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Section II: Recommendation & Tasks -->
-                    <div class="border-b border-gray-150 pb-1 pt-1">
-                        <h4 class="text-[10px] font-black text-hau-maroon uppercase tracking-wider">II. Recommendation & Tasks</h4>
+                    <!-- General Instrument Umbrella Mapping -->
+                    <div>
+                        <label for="add-general_area" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5 flex items-center justify-between">
+                            <span>General Instrument (Umbrella Domain)</span>
+                            <span class="text-[9px] text-indigo-600 font-semibold normal-case" id="add-general-area-hint">Auto-mapped from selected Area / Criterion</span>
+                        </label>
+                        <select name="general_area" id="add-general_area" class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon">
+                            <option value="">Auto-detect from selected Area / Body</option>
+                            @foreach($generalInstrumentDomains as $giDomain)
+                                <option value="{{ $giDomain }}">{{ $giDomain }}</option>
+                            @endforeach
+                        </select>
                     </div>
-                    <div class="grid grid-cols-3 gap-3">
+
+                    <!-- Section II: Recommendation & Priority -->
+                    <div class="border-b border-gray-150 pb-1 pt-1">
+                        <h4 class="text-[10px] font-black text-hau-maroon uppercase tracking-wider">II. Recommendation &amp; Priority</h4>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3 items-start">
                         <div class="col-span-2">
-                            <label for="add-title" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Task Title</label>
-                            <input type="text" name="title" id="add-title" required placeholder="e.g. Submit Alumni Board Minutes" class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon" />
+                            <label class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5">
+                                <svg class="w-3 h-3 text-hau-maroon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                Recommendation(s)
+                            </label>
+                            <div id="add-recommendations-list" class="space-y-1.5">
+                                <div class="flex items-center gap-2 reco-row-animate">
+                                    <input type="text" name="recommendations[]" required placeholder="Enter recommendation statement..." class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon" />
+                                    <button type="button" onclick="removeRecoRow(this)" class="p-1 text-gray-400 hover:text-rose-600 rounded transition shrink-0" title="Remove">
+                                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="flex items-center justify-between gap-2 mt-1">
+                                <button type="button" onclick="addRecoRow('add-recommendations-list')" class="inline-flex items-center gap-1 text-[10px] font-bold text-hau-maroon hover:text-hau-maroon-light transition">
+                                    <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                                    Add another recommendation
+                                </button>
+                                <span class="text-[10px] text-gray-400 italic">Each entry creates a separate recommendation record.</span>
+                            </div>
                         </div>
                         <div>
                             <label for="add-priority" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Priority</label>
@@ -1682,30 +1555,6 @@
                                 <option value="Low">Low</option>
                             </select>
                         </div>
-                    </div>
-
-                    <div>
-                        <label for="add-desc" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Task Description</label>
-                        <textarea name="description" id="add-desc" rows="2" placeholder="Describe compliance details..." class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon"></textarea>
-                    </div>
-
-                    <div>
-                        <label class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5">
-                            <svg class="w-3 h-3 text-hau-maroon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                            Recommendation Checklist Items
-                        </label>
-                        <div id="add-recommendations-list" class="space-y-1.5">
-                            <div class="flex items-center gap-2 reco-row-animate">
-                                <input type="text" name="recommendations[]" required placeholder="Enter a recommendation..." class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon" />
-                                <button type="button" onclick="removeRecoRow(this)" class="p-1 text-gray-400 hover:text-rose-600 rounded transition shrink-0" title="Remove">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                                </button>
-                            </div>
-                        </div>
-                        <button type="button" onclick="addRecoRow('add-recommendations-list')" class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-hau-maroon hover:text-hau-maroon-light transition">
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                            Add another recommendation
-                        </button>
                     </div>
 
                     <!-- Section III: Resolution & Tracking -->
@@ -1724,9 +1573,10 @@
                         <div>
                             <label for="add-status" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Status</label>
                             <select name="status" id="add-status" required class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon">
-                                <option value="Pending" selected>Pending Audit</option>
-                                <option value="Compliant">Compliant</option>
-                                <option value="Non-Compliant">Non-Compliant</option>
+                                <option value="Resolution and Tracking" selected>Resolution and Tracking</option>
+                                <option value="Pending Approval">Pending Approval</option>
+                                <option value="Accomplished">Accomplished</option>
+                                <option value="Not Accomplished">Not Accomplished</option>
                             </select>
                         </div>
                     </div>
@@ -1867,7 +1717,7 @@
                         </div>
                         <div>
                             <label class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5 flex justify-between items-center">
-                                <span>Areas</span>
+                                <span id="edit-area-label">Areas / Criteria / Principles</span>
                                 <span class="text-[9px] text-amber-600 font-bold normal-case block" id="edit-area-notice">⚠️ Select Body first</span>
                             </label>
                             <div id="edit-areas-list" class="space-y-1.5">
@@ -1875,19 +1725,33 @@
                             </div>
                             <button type="button" onclick="addAreaRow('edit-areas-list')" class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-hau-maroon hover:text-hau-maroon-light transition">
                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                                Add another area
+                                <span id="edit-area-btn-text">Add another area</span>
                             </button>
                         </div>
                     </div>
 
-                    <!-- Section II: Recommendation & Tasks -->
-                    <div class="border-b border-gray-150 pb-1 pt-1">
-                        <h4 class="text-[10px] font-black text-hau-maroon uppercase tracking-wider">II. Recommendation & Tasks</h4>
+                    <!-- General Instrument Umbrella Mapping -->
+                    <div>
+                        <label for="edit-general_area" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5 flex items-center justify-between">
+                            <span>General Instrument (Umbrella Domain)</span>
+                            <span class="text-[9px] text-indigo-600 font-semibold normal-case" id="edit-general-area-hint">Auto-mapped from selected Area / Criterion</span>
+                        </label>
+                        <select name="general_area" id="edit-general_area" class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon">
+                            <option value="">Auto-detect from selected Area / Body</option>
+                            @foreach($generalInstrumentDomains as $giDomain)
+                                <option value="{{ $giDomain }}">{{ $giDomain }}</option>
+                            @endforeach
+                        </select>
                     </div>
-                    <div class="grid grid-cols-3 gap-3">
+
+                    <!-- Section II: Recommendation & Priority -->
+                    <div class="border-b border-gray-150 pb-1 pt-1">
+                        <h4 class="text-[10px] font-black text-hau-maroon uppercase tracking-wider">II. Recommendation &amp; Priority</h4>
+                    </div>
+                    <div class="grid grid-cols-3 gap-3 items-start">
                         <div class="col-span-2">
-                            <label for="edit-title" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Task Title</label>
-                            <input type="text" name="title" id="edit-title" required class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon" />
+                            <label for="edit-recommendation" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Recommendation</label>
+                            <textarea name="recommendation" id="edit-recommendation" rows="3" required placeholder="Enter recommendation statement..." class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon"></textarea>
                         </div>
                         <div>
                             <label for="edit-priority" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Priority</label>
@@ -1898,26 +1762,6 @@
                                 <option value="Low">Low</option>
                             </select>
                         </div>
-                    </div>
-
-                    <div>
-                        <label for="edit-desc" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Task Description</label>
-                        <textarea name="description" id="edit-desc" rows="2" class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon"></textarea>
-                    </div>
-
-                    <!-- Dynamic Recommendations Checklist Input for Edit -->
-                    <div>
-                        <label class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5 flex items-center gap-1.5">
-                            <svg class="w-3 h-3 text-hau-maroon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                            Recommendation Checklist Items
-                        </label>
-                        <div id="edit-recommendations-list" class="space-y-1.5">
-                            <!-- Populated by JS -->
-                        </div>
-                        <button type="button" onclick="addRecoRow('edit-recommendations-list')" class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-hau-maroon hover:text-hau-maroon-light transition">
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-                            Add another recommendation
-                        </button>
                     </div>
 
                     <!-- Section III: Resolution & Tracking -->
@@ -1936,10 +1780,10 @@
                         <div>
                             <label for="edit-status" class="block text-[10px] font-bold text-gray-700 uppercase tracking-wider mb-0.5">Status</label>
                             <select name="status" id="edit-status" required class="block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon">
-                                <option value="Complied">Complied</option>
-                                <option value="In Progress">In Progress</option>
-                                <option value="Pending Review">Pending Review</option>
-                                <option value="Not Complied">Not Complied</option>
+                                <option value="Resolution and Tracking">Resolution and Tracking</option>
+                                <option value="Pending Approval">Pending Approval</option>
+                                <option value="Accomplished">Accomplished</option>
+                                <option value="Not Accomplished">Not Accomplished</option>
                             </select>
                         </div>
                     </div>
@@ -2008,13 +1852,9 @@
                             <span id="propose-task-program" class="text-hau-maroon"></span>
                             <span id="propose-task-body" class="bg-hau-gold/20 px-2 py-0.5 rounded text-hau-maroon-dark"></span>
                         </div>
-                        <div>
-                            <span class="text-gray-400 font-bold uppercase text-[9px]">Task:</span>
-                            <h5 id="propose-task-title" class="font-bold text-gray-800"></h5>
-                        </div>
                         <div id="propose-reco-container">
                             <span class="text-gray-400 font-bold uppercase text-[9px]">Recommendation:</span>
-                            <p id="propose-task-reco" class="italic text-gray-600 font-medium"></p>
+                            <p id="propose-task-reco" class="text-gray-800 font-semibold leading-relaxed"></p>
                         </div>
                     </div>
                     
@@ -2025,7 +1865,7 @@
                             </svg>
                             Status Transition Notice
                         </p>
-                        <p class="font-medium text-emerald-700 leading-relaxed">Submitting your Action Plan and Evidence Link will log them for QA Admin approval. Upon Admin review and approval, the task status will automatically update to <strong>Compliant</strong>.</p>
+                        <p class="font-medium text-emerald-700 leading-relaxed">Submitting your Action Plan and Evidence Link will set the status to <strong>Pending Approval</strong> for QA Admin review. Upon Admin approval, the task status will automatically update to <strong>Accomplished</strong>.</p>
                     </div>
 
                     <div id="propose-target-container" class="mb-3" style="display: none;">
@@ -2164,15 +2004,12 @@
             <!-- Modal Scrollable Content (Bounded with min-h-0) -->
             <div class="p-5 space-y-4 overflow-y-auto flex-1 min-h-0">
                 
-                <!-- Title & Status Header Bar -->
-                <div class="flex flex-col sm:flex-row sm:items-start justify-between gap-3 bg-gray-50/80 p-3.5 rounded-xl border border-gray-200">
-                    <div class="space-y-1">
-                        <div class="flex items-center gap-1.5 flex-wrap">
-                            <span id="detail-program" class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold font-mono bg-hau-maroon/10 text-hau-maroon"></span>
-                            <span id="detail-body" class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-900"></span>
-                            <span id="detail-priority" class="inline-flex px-2 py-0.5 rounded text-[10px] font-black border"></span>
-                        </div>
-                        <h4 id="detail-title" class="text-base font-black text-gray-900 leading-snug"></h4>
+                <!-- Header Badges & Status Bar -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-gray-50/80 p-3.5 rounded-xl border border-gray-200">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span id="detail-program" class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold font-mono bg-hau-maroon/10 text-hau-maroon"></span>
+                        <span id="detail-body" class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold bg-amber-100 text-amber-900"></span>
+                        <span id="detail-priority" class="inline-flex px-2 py-0.5 rounded text-[10px] font-black border"></span>
                     </div>
                     <div class="shrink-0 flex items-center sm:items-end">
                         <span id="detail-status" class="inline-flex px-2.5 py-0.5 rounded-full text-xs font-black border shadow-2xs"></span>
@@ -2188,36 +2025,19 @@
                     <p id="detail-rejection-reason" class="text-xs text-rose-700 font-medium italic"></p>
                 </div>
 
-                <!-- Workflow Timeline Tracker -->
-                <div id="detail-workflow-tracker" class="bg-white border border-gray-200 rounded-xl p-3 shadow-2xs">
-                    <h5 class="text-[10px] font-black text-gray-500 uppercase tracking-wider mb-2">Recommendation Workflow Stage</h5>
-                    <div id="detail-workflow-steps" class="space-y-0">
-                        <!-- Injected by JS -->
-                    </div>
-                </div>
-
-                <!-- Recommendation Checklist -->
+                <!-- Recommendation Statement -->
                 <div>
                     <span class="text-[10px] font-bold text-hau-maroon uppercase tracking-wider block flex items-center gap-1 mb-1">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                        <span>Recommendations Checklist</span>
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <span>Accreditor Recommendation</span>
                     </span>
-                    <div id="detail-recommendation" class="text-xs text-gray-700 leading-relaxed bg-gray-50 p-3 rounded-xl border border-gray-200"></div>
+                    <div id="detail-recommendation" class="text-sm font-semibold text-gray-900 leading-relaxed bg-gray-50 p-3.5 rounded-xl border border-gray-200 whitespace-pre-line"></div>
                 </div>
 
-                <!-- Action Plan & Description in Compact Grid -->
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <!-- Action Plan / Action Taken -->
-                    <div>
-                        <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">Action Plan / Action Taken</span>
-                        <p id="detail-action-plan" class="text-xs text-gray-700 bg-gray-50 border border-gray-200 p-2.5 rounded-xl leading-relaxed font-medium whitespace-pre-line min-h-[60px]"></p>
-                    </div>
-
-                    <!-- Task Description -->
-                    <div>
-                        <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">Task Description</span>
-                        <p id="detail-description" class="text-xs text-gray-600 bg-white border border-gray-200 p-2.5 rounded-xl leading-relaxed whitespace-pre-line min-h-[60px]"></p>
-                    </div>
+                <!-- Action Plan -->
+                <div>
+                    <span class="text-[10px] font-bold text-gray-500 uppercase tracking-wider block mb-1">Action Plan / Action Taken</span>
+                    <p id="detail-action-plan" class="text-xs text-gray-700 bg-gray-50 border border-gray-200 p-3 rounded-xl leading-relaxed font-medium whitespace-pre-line min-h-[60px]"></p>
                 </div>
 
                 <!-- Submissions & SharePoint Links Breakdown Table (Full Width) -->
@@ -2373,7 +2193,7 @@
     let currentPage = 1;
     let filteredCards = []; // holds currently visible (filtered) card elements
     let currentComplianceView = localStorage.getItem('compliance_view_mode') || 'table';
-    if (currentComplianceView === 'list') currentComplianceView = 'table';
+    if (currentComplianceView === 'list' || currentComplianceView === 'board') currentComplianceView = 'table';
 
     /**
      * Core pagination renderer.
@@ -2390,21 +2210,35 @@
         const start = (currentPage - 1) * ITEMS_PER_PAGE;
         const end   = Math.min(start + ITEMS_PER_PAGE, totalItems);
 
-        // Show/hide cards and table rows based on current page slice
+        // Hide ALL grid cards first
+        document.querySelectorAll('#compliance-grid > [data-id]').forEach(c => c.style.display = 'none');
+
+        // Hide ALL table rows and subrows first
+        document.querySelectorAll('#compliance-table-body tr.table-task-row').forEach(r => r.style.display = 'none');
+        document.querySelectorAll('#compliance-table-body tr[data-table-subrow-id]').forEach(sr => {
+            sr.classList.add('hidden');
+        });
+        document.querySelectorAll('[id^="subrow-chevron-"]').forEach(chev => {
+            chev.classList.remove('rotate-90', 'text-hau-maroon');
+        });
+
+        // Hide ALL matrix cards first
+        document.querySelectorAll('#compliance-matrix-view .matrix-task-card').forEach(m => m.style.display = 'none');
+
+        // Show cards, table rows, and matrix cards for the active page slice
         filteredCards.forEach((card, idx) => {
             const isVisiblePage = (idx >= start && idx < end);
-            card.style.display = isVisiblePage ? '' : 'none';
-            const id = card.getAttribute('data-id');
-            const tableRow = document.querySelector(`tr[data-table-id="${id}"]`);
-            if (tableRow) {
-                tableRow.style.display = isVisiblePage ? '' : 'none';
-            }
-            // If main table row is hidden by pagination, ensure its subrow is hidden as well
-            if (!isVisiblePage) {
-                const subRow = document.getElementById('subrow-' + id);
-                if (subRow) subRow.classList.add('hidden');
-                const chevron = document.getElementById('subrow-chevron-' + id);
-                if (chevron) chevron.classList.remove('rotate-90');
+            if (isVisiblePage) {
+                card.style.display = '';
+                const id = card.getAttribute('data-id');
+                const tableRow = document.querySelector(`tr[data-table-id="${id}"]`);
+                if (tableRow) {
+                    tableRow.style.display = '';
+                }
+                const matrixCard = document.querySelector(`#compliance-matrix-view .matrix-task-card[data-matrix-id="${id}"]`);
+                if (matrixCard) {
+                    matrixCard.style.display = '';
+                }
             }
         });
 
@@ -2420,66 +2254,70 @@
 
         // Render page number buttons
         const controlsEl = document.getElementById('pagination-controls');
-        if (!controlsEl) return;
-
-        const btnBase = 'inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold transition focus:outline-none';
-        const btnActive = btnBase + ' bg-hau-maroon text-white shadow-sm';
-        const btnInactive = btnBase + ' text-gray-600 hover:bg-gray-100 border border-gray-200 bg-white';
-        const btnDisabled = btnBase + ' text-gray-300 cursor-not-allowed border border-gray-100 bg-gray-50';
-
-        // Determine which page numbers to show (max 5 visible)
-        let pages = [];
-        if (totalPages <= 7) {
-            for (let i = 1; i <= totalPages; i++) pages.push(i);
-        } else {
-            pages.push(1);
-            if (currentPage > 3) pages.push('...');
-            const lo = Math.max(2, currentPage - 1);
-            const hi = Math.min(totalPages - 1, currentPage + 1);
-            for (let i = lo; i <= hi; i++) pages.push(i);
-            if (currentPage < totalPages - 2) pages.push('...');
-            pages.push(totalPages);
-        }
-
-        let html = '';
-
-        // Prev button
-        if (currentPage <= 1) {
-            html += `<button disabled class="${btnDisabled} mr-1" aria-label="Previous page">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-            </button>`;
-        } else {
-            html += `<button onclick="goToPage(${currentPage - 1})" class="${btnInactive} mr-1" aria-label="Previous page">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-            </button>`;
-        }
-
-        // Page number buttons
-        pages.forEach(p => {
-            if (p === '...') {
-                html += `<span class="inline-flex items-center justify-center w-8 h-8 text-xs text-gray-400 select-none">…</span>`;
+        if (controlsEl) {
+            if (totalItems === 0) {
+                controlsEl.innerHTML = '';
             } else {
-                html += `<button onclick="goToPage(${p})" class="${p === currentPage ? btnActive : btnInactive}" aria-label="Page ${p}">${p}</button>`;
+                const btnBase = 'inline-flex items-center justify-center w-8 h-8 rounded-lg text-xs font-bold transition focus:outline-none';
+                const btnActive = btnBase + ' bg-hau-maroon text-white shadow-sm';
+                const btnInactive = btnBase + ' text-gray-600 hover:bg-gray-100 border border-gray-200 bg-white';
+                const btnDisabled = btnBase + ' text-gray-300 cursor-not-allowed border border-gray-100 bg-gray-50';
+
+                // Determine which page numbers to show (max 5 visible)
+                let pages = [];
+                if (totalPages <= 7) {
+                    for (let i = 1; i <= totalPages; i++) pages.push(i);
+                } else {
+                    pages.push(1);
+                    if (currentPage > 3) pages.push('...');
+                    const lo = Math.max(2, currentPage - 1);
+                    const hi = Math.min(totalPages - 1, currentPage + 1);
+                    for (let i = lo; i <= hi; i++) pages.push(i);
+                    if (currentPage < totalPages - 2) pages.push('...');
+                    pages.push(totalPages);
+                }
+
+                let html = '';
+
+                // Prev button
+                if (currentPage <= 1) {
+                    html += `<button disabled class="${btnDisabled} mr-1" aria-label="Previous page">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    </button>`;
+                } else {
+                    html += `<button onclick="goToPage(${currentPage - 1})" class="${btnInactive} mr-1" aria-label="Previous page">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                    </button>`;
+                }
+
+                // Page number buttons
+                pages.forEach(p => {
+                    if (p === '...') {
+                        html += `<span class="inline-flex items-center justify-center w-8 h-8 text-xs text-gray-400 select-none">…</span>`;
+                    } else {
+                        html += `<button onclick="goToPage(${p})" class="${p === currentPage ? btnActive : btnInactive}" aria-label="Page ${p}">${p}</button>`;
+                    }
+                });
+
+                // Next button
+                if (currentPage >= totalPages) {
+                    html += `<button disabled class="${btnDisabled} ml-1" aria-label="Next page">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </button>`;
+                } else {
+                    html += `<button onclick="goToPage(${currentPage + 1})" class="${btnInactive} ml-1" aria-label="Next page">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                    </button>`;
+                }
+
+                controlsEl.innerHTML = html;
             }
-        });
-
-        // Next button
-        if (currentPage >= totalPages) {
-            html += `<button disabled class="${btnDisabled} ml-1" aria-label="Next page">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-            </button>`;
-        } else {
-            html += `<button onclick="goToPage(${currentPage + 1})" class="${btnInactive} ml-1" aria-label="Next page">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
-            </button>`;
         }
-
-        controlsEl.innerHTML = html;
 
         // Show/hide the whole pagination bar based on current view and items
         const bar = document.getElementById('pagination-bar');
         if (bar) {
-            const isPagedView = (currentComplianceView === 'table' || currentComplianceView === 'grid');
+            const isPagedView = (currentComplianceView === 'table' || currentComplianceView === 'grid' || currentComplianceView === 'matrix');
             bar.style.display = (isPagedView && totalItems > 0) ? '' : 'none';
         }
     }
@@ -2487,7 +2325,14 @@
     function goToPage(page) {
         currentPage = page;
         renderPagination();
-        const scrollTarget = document.getElementById('compliance-table-view') || document.getElementById('compliance-grid');
+        let scrollTarget = null;
+        if (currentComplianceView === 'matrix') {
+            scrollTarget = document.getElementById('compliance-matrix-view');
+        } else if (currentComplianceView === 'table') {
+            scrollTarget = document.getElementById('compliance-table-view');
+        } else {
+            scrollTarget = document.getElementById('compliance-grid');
+        }
         if (scrollTarget) scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
@@ -2523,22 +2368,6 @@
         }
     }
 
-    // ── Board Stage Accordion Toggle ──
-    function toggleBoardStage(slug) {
-        const body = document.getElementById('board-stage-body-' + slug);
-        const chevron = document.getElementById('board-chevron-' + slug);
-        if (!body) return;
-
-        const isHidden = body.classList.contains('hidden');
-        if (isHidden) {
-            body.classList.remove('hidden');
-            if (chevron) chevron.classList.remove('rotate-180');
-        } else {
-            body.classList.add('hidden');
-            if (chevron) chevron.classList.add('rotate-180');
-        }
-    }
-
     // ── Area View Accrediting Body Sub-Pill Filter ──
     let currentAreaBodyFilter = 'all';
 
@@ -2561,39 +2390,36 @@
     }
 
     /**
-     * View Mode Switcher: 'table' | 'matrix' | 'board' | 'area' | 'grid'
+     * View Mode Switcher: 'table' | 'matrix' | 'area' | 'grid'
      */
     function setComplianceView(mode) {
+        if (mode === 'board') mode = 'table';
         currentComplianceView = mode;
         try { localStorage.setItem('compliance_view_mode', mode); } catch (e) {}
 
         const gridEl = document.getElementById('compliance-grid');
         const tableEl = document.getElementById('compliance-table-view');
         const matrixEl = document.getElementById('compliance-matrix-view');
-        const boardEl = document.getElementById('compliance-board-view');
         const areaEl = document.getElementById('compliance-area-view');
         const paginationBar = document.getElementById('pagination-bar');
 
         const btnTable = document.getElementById('view-btn-table');
         const btnMatrix = document.getElementById('view-btn-matrix');
-        const btnBoard = document.getElementById('view-btn-board');
         const btnArea = document.getElementById('view-btn-area');
         const btnGrid = document.getElementById('view-btn-grid');
 
-        const activeClass = 'px-2.5 py-1 text-xs font-bold rounded-lg bg-hau-maroon text-white shadow-xs flex items-center gap-1.5 transition';
-        const inactiveClass = 'px-2.5 py-1 text-xs font-bold rounded-lg text-gray-600 hover:bg-gray-200 flex items-center gap-1.5 transition';
+        const activeClass = 'px-2.5 py-1 text-xs font-bold rounded-lg bg-hau-maroon text-white shadow-xs flex items-center gap-1.5 transition cursor-pointer';
+        const inactiveClass = 'px-2.5 py-1 text-xs font-bold rounded-lg text-gray-600 hover:bg-gray-200 flex items-center gap-1.5 transition cursor-pointer';
 
         // Reset all buttons
         if (btnTable) btnTable.className = inactiveClass;
         if (btnMatrix) btnMatrix.className = inactiveClass;
-        if (btnBoard) btnBoard.className = inactiveClass;
         if (btnArea) btnArea.className = inactiveClass;
         if (btnGrid) btnGrid.className = inactiveClass;
 
         // Hide all containers
         if (tableEl) tableEl.classList.add('hidden');
         if (matrixEl) matrixEl.classList.add('hidden');
-        if (boardEl) boardEl.classList.add('hidden');
         if (areaEl) areaEl.classList.add('hidden');
         if (gridEl) gridEl.classList.add('hidden');
 
@@ -2604,11 +2430,7 @@
         } else if (mode === 'matrix') {
             if (matrixEl) matrixEl.classList.remove('hidden');
             if (btnMatrix) btnMatrix.className = activeClass;
-            if (paginationBar) paginationBar.style.display = 'none';
-        } else if (mode === 'board') {
-            if (boardEl) boardEl.classList.remove('hidden');
-            if (btnBoard) btnBoard.className = activeClass;
-            if (paginationBar) paginationBar.style.display = 'none';
+            if (paginationBar) paginationBar.style.display = filteredCards.length > 0 ? '' : 'none';
         } else if (mode === 'area') {
             if (areaEl) areaEl.classList.remove('hidden');
             if (btnArea) btnArea.className = activeClass;
@@ -2635,17 +2457,19 @@
     }
 
     function exportComplianceCsv() {
-        const search   = (document.getElementById('comp-search')   || {}).value || '';
-        const body     = (document.getElementById('comp-body')     || {}).value || '';
-        const category = (document.getElementById('comp-category') || {}).value || '';
-        const area     = (document.getElementById('comp-area')     || {}).value || '';
-        const status   = (document.getElementById('comp-status')   || {}).value || '';
-        const priority = (document.getElementById('comp-priority') || {}).value || '';
-        const unit     = (document.getElementById('comp-unit')     || {}).value || '';
+        const search      = (document.getElementById('comp-search')       || {}).value || '';
+        const body        = (document.getElementById('comp-body')         || {}).value || '';
+        const generalArea = (document.getElementById('comp-general-area') || {}).value || '';
+        const category    = (document.getElementById('comp-category')     || {}).value || '';
+        const area        = (document.getElementById('comp-area')         || {}).value || '';
+        const status      = (document.getElementById('comp-status')       || {}).value || '';
+        const priority    = (document.getElementById('comp-priority')     || {}).value || '';
+        const unit        = (document.getElementById('comp-unit')         || {}).value || '';
 
         const params = new URLSearchParams();
         if (search) params.append('search', search);
         if (body) params.append('body', body);
+        if (generalArea) params.append('general_area', generalArea);
         if (category) params.append('category', category);
         if (area) params.append('area', area);
         if (status) params.append('status', status);
@@ -2659,6 +2483,7 @@
     function clearAllFilters() {
         const search = document.getElementById('comp-search');
         const body = document.getElementById('comp-body');
+        const generalArea = document.getElementById('comp-general-area');
         const category = document.getElementById('comp-category');
         const area = document.getElementById('comp-area');
         const status = document.getElementById('comp-status');
@@ -2667,6 +2492,7 @@
 
         if (search) search.value = '';
         if (body) body.value = '';
+        if (generalArea) generalArea.value = '';
         if (category) category.value = '';
         if (area) area.value = '';
         if (status) status.value = '';
@@ -2678,16 +2504,17 @@
 
     /**
      * Central filter entry point.
-     * Evaluates criteria and synchronizes Cards, Table, Kanban Board, and Area views.
+     * Evaluates criteria and synchronizes Cards, Table, and Area views.
      */
     function applyFilters(isUserAction = false) {
-        const search   = (document.getElementById('comp-search')   || {}).value || '';
-        const body     = (document.getElementById('comp-body')     || {}).value || '';
-        const category = (document.getElementById('comp-category') || {}).value || '';
-        const area     = (document.getElementById('comp-area')     || {}).value || '';
-        const status   = (document.getElementById('comp-status')   || {}).value || '';
-        const priority = (document.getElementById('comp-priority') || {}).value || '';
-        const unit     = (document.getElementById('comp-unit')     || {}).value || '';
+        const search      = (document.getElementById('comp-search')       || {}).value || '';
+        const body        = (document.getElementById('comp-body')         || {}).value || '';
+        const generalArea = (document.getElementById('comp-general-area') || {}).value || '';
+        const category    = (document.getElementById('comp-category')     || {}).value || '';
+        const area        = (document.getElementById('comp-area')         || {}).value || '';
+        const status      = (document.getElementById('comp-status')       || {}).value || '';
+        const priority    = (document.getElementById('comp-priority')     || {}).value || '';
+        const unit        = (document.getElementById('comp-unit')         || {}).value || '';
 
         const allCards = document.querySelectorAll('#compliance-grid > [data-id]');
         const noMatches = document.getElementById('no-matches-row');
@@ -2696,18 +2523,17 @@
         const matchedIds = new Set();
 
         allCards.forEach(card => {
-            const cardId       = card.getAttribute('data-id');
-            const cardTitle    = (card.getAttribute('data-title') || '').toLowerCase();
-            const cardDesc     = (card.getAttribute('data-desc') || '').toLowerCase();
-            const cardResp     = (card.getAttribute('data-resp') || '').toLowerCase();
-            const cardReco     = (card.getAttribute('data-recommendation') || '').toLowerCase();
-            const cardCat      = (card.getAttribute('data-category') || '').toLowerCase();
-            const cardArea     = (card.getAttribute('data-area') || '').toLowerCase();
-            const cardSchool   = (card.getAttribute('data-school') || '').toLowerCase();
-            const cardBody     = (card.getAttribute('data-body') || '');
-            const cardStatus   = (card.getAttribute('data-status') || '');
-            const cardPriority = (card.getAttribute('data-priority') || '');
-            const cardProgCode = (card.getAttribute('data-program-code') || '').toLowerCase();
+            const cardId          = card.getAttribute('data-id');
+            const cardResp        = (card.getAttribute('data-resp') || '').toLowerCase();
+            const cardReco        = (card.getAttribute('data-recommendation') || '').toLowerCase();
+            const cardCat         = (card.getAttribute('data-category') || '').toLowerCase();
+            const cardArea        = (card.getAttribute('data-area') || '').toLowerCase();
+            const cardGeneralArea = (card.getAttribute('data-general-area') || '').toLowerCase();
+            const cardSchool      = (card.getAttribute('data-school') || '').toLowerCase();
+            const cardBody        = (card.getAttribute('data-body') || '');
+            const cardStatus      = (card.getAttribute('data-status') || '');
+            const cardPriority    = (card.getAttribute('data-priority') || '');
+            const cardProgCode    = (card.getAttribute('data-program-code') || '').toLowerCase();
 
             // Extract multi-target program/school/unit assignments
             let assignmentPrograms = [];
@@ -2734,23 +2560,23 @@
             const searchLower = search.toLowerCase().trim();
 
             const matchSearch = !searchLower ||
-                cardTitle.includes(searchLower) ||
-                cardDesc.includes(searchLower) ||
                 allUnitsText.includes(searchLower) ||
                 cardReco.includes(searchLower) ||
                 cardCat.includes(searchLower) ||
                 cardArea.includes(searchLower) ||
+                cardGeneralArea.includes(searchLower) ||
                 allSchoolsText.includes(searchLower) ||
                 allProgramsText.includes(searchLower);
 
-            const matchBody     = smartMatch(cardBody, body);
-            const matchCategory = smartMatch(cardCat, category);
-            const matchArea     = smartMatch(cardArea, area);
-            const matchStatus   = !status   || cardStatus.toLowerCase() === status.toLowerCase();
-            const matchPriority = !priority || cardPriority.toLowerCase() === priority.toLowerCase();
-            const matchUnit     = smartMatch(allUnitsText, unit);
+            const matchBody        = smartMatch(cardBody, body);
+            const matchGeneralArea = smartMatch(cardGeneralArea, generalArea);
+            const matchCategory    = smartMatch(cardCat, category);
+            const matchArea        = smartMatch(cardArea, area);
+            const matchStatus      = !status   || cardStatus.toLowerCase() === status.toLowerCase();
+            const matchPriority    = !priority || cardPriority.toLowerCase() === priority.toLowerCase();
+            const matchUnit        = smartMatch(allUnitsText, unit);
 
-            const visible = matchSearch && matchBody && matchCategory && matchArea && matchStatus && matchPriority && matchUnit;
+            const visible = matchSearch && matchBody && matchGeneralArea && matchCategory && matchArea && matchStatus && matchPriority && matchUnit;
 
             // Hide card initially — renderPagination will reveal active page slice
             card.style.display = 'none';
@@ -2761,53 +2587,8 @@
             }
         });
 
-        // 1. Sync Kanban Board View cards & stage counters
-        const stageCounts = {
-            'recommendation_created': 0,
-            'action_plan_submitted': 0,
-            'admin_reviewing': 0,
-            'compliant': 0
-        };
-
-        document.querySelectorAll('#compliance-board-view .board-item-card').forEach(boardCard => {
-            const bId = boardCard.getAttribute('data-board-id');
-            const bStage = boardCard.getAttribute('data-board-stage') || 'recommendation_created';
-            const isMatch = matchedIds.has(String(bId));
-            boardCard.style.display = isMatch ? '' : 'none';
-            if (isMatch && stageCounts[bStage] !== undefined) {
-                stageCounts[bStage]++;
-            }
-        });
-
-        // Update Board Counter badges & empty state indicators
-        const boardCountRec = document.getElementById('board-count-rec');
-        const boardCountPlan = document.getElementById('board-count-plan');
-        const boardCountReview = document.getElementById('board-count-review');
-        const boardCountCompliant = document.getElementById('board-count-compliant');
-
-        if (boardCountRec) boardCountRec.textContent = stageCounts['recommendation_created'];
-        if (boardCountPlan) boardCountPlan.textContent = stageCounts['action_plan_submitted'];
-        if (boardCountReview) boardCountReview.textContent = stageCounts['admin_reviewing'];
-        if (boardCountCompliant) boardCountCompliant.textContent = stageCounts['compliant'];
-
-        document.querySelectorAll('#compliance-board-view [data-board-column]').forEach(col => {
-            const st = col.getAttribute('data-board-column');
-            const count = stageCounts[st] || 0;
-            const noMatchMsg = col.querySelector('.board-no-match-indicator');
-            const emptyMsg = col.querySelector('.board-empty-indicator');
-            if (noMatchMsg) {
-                noMatchMsg.style.display = (count === 0 && (!emptyMsg || emptyMsg.style.display === 'none')) ? '' : 'none';
-            }
-        });
-
-        // 1.5. Sync Matrix Grid View cards
-        document.querySelectorAll('#compliance-matrix-view .matrix-task-card').forEach(mCard => {
-            const mId = mCard.getAttribute('data-matrix-id');
-            const isMatch = matchedIds.has(String(mId));
-            mCard.style.display = isMatch ? '' : 'none';
-        });
-
         // 2. Sync Grouped by Area View cards & area counters + Body Pills filter
+        let totalAreaVisible = 0;
         document.querySelectorAll('#compliance-area-view .area-group-card').forEach(areaCard => {
             const cardBody = (areaCard.getAttribute('data-area-body') || '').toLowerCase().trim();
             const matchesBodyFilter = (currentAreaBodyFilter === 'all' || cardBody === currentAreaBodyFilter || cardBody.includes(currentAreaBodyFilter));
@@ -2824,8 +2605,33 @@
             if (counterEl) counterEl.textContent = `${areaVisibleCount} Task${areaVisibleCount !== 1 ? 's' : ''}`;
             
             // Show area card only if at least one matching item is inside and matches the selected body pill
-            areaCard.style.display = (areaVisibleCount > 0 && matchesBodyFilter) ? '' : 'none';
+            const showCard = (areaVisibleCount > 0 && matchesBodyFilter);
+            areaCard.style.display = showCard ? '' : 'none';
+            if (showCard) totalAreaVisible += areaVisibleCount;
         });
+
+        // Sync General Instrument Umbrella View cards & counters
+        let totalGiVisible = 0;
+        document.querySelectorAll('#area-general-instrument-section .general-area-group-card').forEach(giCard => {
+            let giVisibleCount = 0;
+            giCard.querySelectorAll('.gi-item-card').forEach(itemCard => {
+                const gId = itemCard.getAttribute('data-gi-item-id');
+                const isMatch = matchedIds.has(String(gId));
+                itemCard.style.display = isMatch ? '' : 'none';
+                if (isMatch) giVisibleCount++;
+            });
+
+            const counterEl = giCard.querySelector('.gi-item-counter');
+            if (counterEl) counterEl.textContent = `${giVisibleCount} Item(s)`;
+
+            const hasActiveFilter = !!(search || body || generalArea || category || area || status || priority || unit);
+            giCard.style.display = (!hasActiveFilter || giVisibleCount > 0) ? '' : 'none';
+            if (giVisibleCount > 0) totalGiVisible += giVisibleCount;
+        });
+        const giNoMatches = document.getElementById('gi-no-matches-row');
+        if (giNoMatches) {
+            giNoMatches.style.display = (totalGiVisible === 0 && allCards.length > 0) ? '' : 'none';
+        }
 
         // 3. Reset to page 1 and render table & card pagination
         currentPage = 1;
@@ -2835,29 +2641,80 @@
         const countEl = document.getElementById('visible-count');
         if (countEl) countEl.textContent = filteredCards.length;
 
-        // 5. Toggle empty/no-matches indicators
+        // 5. Toggle empty/no-matches indicators across all views
+        const hasNoMatches = (filteredCards.length === 0 && allCards.length > 0);
         if (noMatches) {
-            noMatches.style.display = (filteredCards.length === 0 && allCards.length > 0) ? '' : 'none';
+            noMatches.style.display = hasNoMatches ? '' : 'none';
+        }
+        const tableNoMatches = document.getElementById('table-no-matches-row');
+        if (tableNoMatches) {
+            tableNoMatches.classList.toggle('hidden', !hasNoMatches);
+        }
+        const matrixNoMatches = document.getElementById('matrix-no-matches-row');
+        if (matrixNoMatches) {
+            matrixNoMatches.style.display = hasNoMatches ? '' : 'none';
+        }
+        const areaNoMatches = document.getElementById('area-no-matches-row');
+        if (areaNoMatches) {
+            areaNoMatches.style.display = (totalAreaVisible === 0 && allCards.length > 0) ? '' : 'none';
         }
 
         if (isUserAction && filteredCards.length > 0) {
-            const container = document.getElementById('compliance-table-view') || document.getElementById('compliance-grid');
-            if (container && container.style.display !== 'none') {
+            let container = null;
+            if (currentComplianceView === 'matrix') {
+                container = document.getElementById('compliance-matrix-view');
+            } else if (currentComplianceView === 'table') {
+                container = document.getElementById('compliance-table-view');
+            } else {
+                container = document.getElementById('compliance-grid');
+            }
+            if (container && container.style.display !== 'none' && !container.classList.contains('hidden')) {
                 container.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
             }
         }
     }
 
+    function setAreaGroupingMode(mode) {
+        const specificSec = document.getElementById('area-specific-section');
+        const generalSec  = document.getElementById('area-general-instrument-section');
+        const bodyPills   = document.getElementById('area-body-pills');
+        const btnSpec     = document.getElementById('area-mode-btn-specific');
+        const btnGen      = document.getElementById('area-mode-btn-general');
+
+        const activeBtn   = 'px-3 py-1 text-xs font-bold rounded-lg bg-hau-maroon text-white shadow-2xs transition cursor-pointer';
+        const inactiveBtn = 'px-3 py-1 text-xs font-bold rounded-lg text-gray-600 hover:bg-gray-200 transition cursor-pointer';
+
+        if (mode === 'general') {
+            if (specificSec) specificSec.classList.add('hidden');
+            if (generalSec) generalSec.classList.remove('hidden');
+            if (bodyPills) bodyPills.classList.add('hidden');
+            if (btnSpec) btnSpec.className = inactiveBtn;
+            if (btnGen) btnGen.className = activeBtn;
+        } else {
+            if (generalSec) generalSec.classList.add('hidden');
+            if (specificSec) specificSec.classList.remove('hidden');
+            if (bodyPills) bodyPills.classList.remove('hidden');
+            if (btnGen) btnGen.className = inactiveBtn;
+            if (btnSpec) btnSpec.className = activeBtn;
+        }
+    }
+
     // Initialize pagination & view on page load
     document.addEventListener('DOMContentLoaded', () => {
-        // Build initial filteredCards from all cards
-        filteredCards = Array.from(document.querySelectorAll('#compliance-grid > [data-id]'));
-        renderPagination();
-        setComplianceView(currentComplianceView);
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramGenArea = urlParams.get('general_area');
+        const paramStatus  = urlParams.get('status');
+        if (paramGenArea) {
+            const genSel = document.getElementById('comp-general-area');
+            if (genSel) genSel.value = paramGenArea;
+        }
+        if (paramStatus) {
+            const stSel = document.getElementById('comp-status');
+            if (stSel) stSel.value = paramStatus;
+        }
 
-        // Set initial visible-count to total records
-        const countEl = document.getElementById('visible-count');
-        if (countEl) countEl.textContent = filteredCards.length;
+        applyFilters(false);
+        setComplianceView(currentComplianceView);
 
         setupAutoContactPopulate();
         setupAutoSchoolPopulate();
@@ -3083,321 +2940,46 @@
 
     let currentDetailId = null;
 
-    function getRecoStatusBadge(status, isCompleted) {
-        if (status === 'approved' || isCompleted) {
-            return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><svg class="w-3 h-3 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg> Approved</span>';
-        }
-        if (status === 'under_review') {
-            return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200"><svg class="w-3 h-3 text-amber-600 animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg> Under Review</span>';
-        }
-        if (status === 'needs_revision') {
-            return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 border border-rose-200"><svg class="w-3 h-3 text-rose-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg> Needs Revision</span>';
-        }
-        return '<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-gray-100 text-gray-600 border border-gray-200">Pending Evidence</span>';
-    }
+    const generalAreaMappings = @json($generalAreaMap ?? []);
 
-    function updateCardRecoCache(recordId, itemId, updatedProperties) {
-        const card = document.querySelector(`#compliance-grid > [data-id="${recordId}"]`);
-        if (!card) return;
+    function syncGeneralAreaPreview(modalPrefix) {
+        const bodySelect = document.getElementById(modalPrefix + '-accrediting_body');
+        const areasContainer = document.getElementById(modalPrefix + '-areas-list');
+        const generalSelect = document.getElementById(modalPrefix + '-general_area');
+        const hintEl = document.getElementById(modalPrefix + '-general-area-hint');
+        if (!generalSelect || !areasContainer) return;
 
-        let recos = [];
-        try {
-            recos = JSON.parse(card.getAttribute('data-recommendations') || '[]');
-        } catch (e) {}
+        const bodyCode = bodySelect ? bodySelect.value : '';
+        const areaValues = Array.from(areasContainer.querySelectorAll('.area-select'))
+            .map(el => el.value)
+            .filter(v => v && v.trim() !== '');
 
-        recos = recos.map(item => {
-            const currentId = item.recommendation_item_id || item.id;
-            if (String(currentId) === String(itemId)) {
-                return Object.assign({}, item, updatedProperties);
-            }
-            return item;
-        });
-
-        card.setAttribute('data-recommendations', JSON.stringify(recos));
-
-        // Update item on card preview if present
-        const textElCard = document.getElementById('reco-text-card-' + itemId);
-        if (textElCard && updatedProperties.is_completed !== undefined) {
-            if (updatedProperties.is_completed) {
-                textElCard.classList.add('checklist-text-completed');
-            } else {
-                textElCard.classList.remove('checklist-text-completed');
-            }
-        }
-
-        const badgeElCard = document.getElementById('reco-badge-card-' + itemId);
-        if (badgeElCard && updatedProperties.status) {
-            const st = updatedProperties.status;
-            if (st === 'approved' || updatedProperties.is_completed) {
-                badgeElCard.innerHTML = '<span class="inline-flex px-1.5 py-0.25 rounded text-[9px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-150">Approved</span>';
-            } else if (st === 'under_review') {
-                badgeElCard.innerHTML = '<span class="inline-flex px-1.5 py-0.25 rounded text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-150">Reviewing</span>';
-            } else if (st === 'needs_revision') {
-                badgeElCard.innerHTML = '<span class="inline-flex px-1.5 py-0.25 rounded text-[9px] font-bold bg-rose-50 text-rose-700 border border-rose-150">Needs Rev</span>';
-            } else {
-                badgeElCard.innerHTML = '<span class="inline-flex px-1.5 py-0.25 rounded text-[9px] font-bold bg-gray-100 text-gray-500">Pending</span>';
-            }
-        }
-
-        // Checkbox sync on card
-        const cbCard = document.querySelector(`.checklist-item[data-item-id="${itemId}"] input[type="checkbox"]`);
-        if (cbCard && updatedProperties.is_completed !== undefined) {
-            cbCard.checked = updatedProperties.is_completed;
-        }
-    }
-
-    // ── Toggle Recommendation Checklist Item (QA Admin AJAX) ──────────────────────
-    function toggleRecommendation(itemId, recordId) {
-        if ("{{ $role }}" !== 'QA Admin') {
-            alert('Only QA Admin can directly mark recommendations as completed. Use "Submit Evidence" to provide your documentation.');
-            return;
-        }
-
-        fetch(`/compliance/recommendations/${itemId}/toggle`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                'Accept': 'application/json',
-            },
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                // Update cached state
-                updateCardRecoCache(recordId, itemId, {
-                    is_completed: data.is_completed,
-                    status: data.status
-                });
-
-                // Update text styling in modal
-                const textElModal = document.getElementById('reco-text-modal-' + itemId);
-                if (textElModal) {
-                    if (data.is_completed) {
-                        textElModal.classList.add('line-through', 'text-gray-400');
-                    } else {
-                        textElModal.classList.remove('line-through', 'text-gray-400');
+        const resolved = [];
+        areaValues.forEach(a => {
+            let match = (bodyCode && generalAreaMappings[bodyCode]) ? generalAreaMappings[bodyCode][a] : null;
+            if (!match) {
+                Object.values(generalAreaMappings).some(bodyMap => {
+                    if (bodyMap[a]) {
+                        match = bodyMap[a];
+                        return true;
                     }
-                }
-
-                // Sync status badge in modal
-                const badgeModal = document.getElementById('reco-status-badge-' + itemId);
-                if (badgeModal) {
-                    badgeModal.innerHTML = getRecoStatusBadge(data.status, data.is_completed);
-                }
-
-                // Update progress bar & percentage
-                const bar = document.getElementById('bar-' + recordId);
-                if (bar) bar.style.width = data.completion_rate + '%';
-                const rateEl = document.querySelector('.completion-rate-' + recordId);
-                if (rateEl) rateEl.innerText = data.completion_rate + '%';
-
-                // If overall task status changed
-                if (data.overall_status) {
-                    const card = document.querySelector(`#compliance-grid > [data-id="${recordId}"]`);
-                    if (card) card.setAttribute('data-status', data.overall_status);
-                }
-            } else {
-                alert(data.message || 'Action failed.');
-            }
-        })
-        .catch(err => {
-            console.error('Toggle failed:', err);
-            alert('Unable to toggle recommendation. Please check permissions.');
-        });
-    }
-
-    // ── Approve Recommendation Item (QA Admin) ──────────────────────────
-    function approveRecommendationItem(itemId, recordId) {
-        if (!confirm('Approve this recommendation item as completed?')) return;
-
-        fetch(`/compliance/recommendations/${itemId}/approve`, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                'Accept': 'application/json',
-            },
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                updateCardRecoCache(recordId, itemId, {
-                    is_completed: true,
-                    status: 'approved',
-                    admin_remarks: null
+                    return false;
                 });
-
-                // Update modal row UI
-                const textElModal = document.getElementById('reco-text-modal-' + itemId);
-                if (textElModal) textElModal.classList.add('line-through', 'text-gray-400');
-
-                const badgeModal = document.getElementById('reco-status-badge-' + itemId);
-                if (badgeModal) badgeModal.innerHTML = getRecoStatusBadge('approved', true);
-
-                const cbModal = document.querySelector(`#modal-reco-row-${itemId} input[type="checkbox"]`);
-                if (cbModal) cbModal.checked = true;
-
-                const remarksBox = document.getElementById('reco-remarks-box-' + itemId);
-                if (remarksBox) remarksBox.remove();
-
-                // Update progress bar & rate
-                const bar = document.getElementById('bar-' + recordId);
-                if (bar) bar.style.width = data.completion_rate + '%';
-                const rateEl = document.querySelector('.completion-rate-' + recordId);
-                if (rateEl) rateEl.innerText = data.completion_rate + '%';
-
-                if (data.overall_status) {
-                    const card = document.querySelector(`#compliance-grid > [data-id="${recordId}"]`);
-                    if (card) card.setAttribute('data-status', data.overall_status);
-                    const statusBadge = document.getElementById('detail-status');
-                    if (statusBadge && data.overall_status === 'Compliant') {
-                        statusBadge.innerText = 'Compliant';
-                        statusBadge.className = 'inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold border bg-emerald-50 text-emerald-700 border-emerald-100';
-                    }
-                }
-
-                alert('Recommendation approved successfully!');
-                // Re-render the detail modal to update actions
-                if (_currentDetailCard) openDetailModal(_currentDetailCard);
-            } else {
-                alert(data.message || 'Error approving recommendation.');
             }
-        })
-        .catch(err => {
-            console.error('Approve failed:', err);
-            alert('Failed to approve recommendation.');
+            if (match && !resolved.includes(match)) {
+                resolved.push(match);
+            }
         });
-    }
 
-    // ── Reject Recommendation Item Modal & Handler ──────────────────────
-    let _activeRejectItemId = null;
-
-    function openRejectItemModal(itemId, recoText) {
-        _activeRejectItemId = itemId;
-        document.getElementById('reject-item-text-preview').innerText = recoText;
-        document.getElementById('reject-item-remarks').value = '';
-        openModal('reject-item-modal');
-    }
-
-    function closeRejectItemModal() {
-        _activeRejectItemId = null;
-        closeModal('reject-item-modal');
-    }
-
-    function submitRejectItem(e) {
-        e.preventDefault();
-        if (!_activeRejectItemId) return;
-
-        const remarks = document.getElementById('reject-item-remarks').value.trim();
-        if (!remarks) {
-            alert('Please provide feedback remarks for the unit.');
-            return;
+        if (resolved.length === 1) {
+            generalSelect.value = resolved[0];
+            if (hintEl) hintEl.textContent = 'Auto-mapped: ' + resolved[0];
+        } else if (resolved.length > 1) {
+            generalSelect.value = '';
+            if (hintEl) hintEl.textContent = 'Multiple domains (' + resolved.join('; ') + ')';
+        } else {
+            if (hintEl) hintEl.textContent = 'Auto-mapped from selected Area / Criterion';
         }
-
-        const btn = document.getElementById('reject-item-submit-btn');
-        btn.disabled = true;
-        btn.textContent = 'Saving...';
-
-        fetch(`/compliance/recommendations/${_activeRejectItemId}/reject`, {
-            method: 'POST',
-            body: JSON.stringify({ admin_remarks: remarks }),
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                'Accept': 'application/json',
-            },
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                if (currentDetailId) {
-                    updateCardRecoCache(currentDetailId, _activeRejectItemId, {
-                        is_completed: false,
-                        status: 'needs_revision',
-                        admin_remarks: remarks
-                    });
-                }
-                closeRejectItemModal();
-                alert('Revision requested. The submitting unit has been notified.');
-                if (_currentDetailCard) openDetailModal(_currentDetailCard);
-            } else {
-                alert(data.message || 'Error requesting revision.');
-            }
-        })
-        .catch(err => {
-            console.error('Reject item failed:', err);
-            alert('Failed to submit revision request.');
-        })
-        .finally(() => {
-            btn.disabled = false;
-            btn.textContent = 'Send Revision Request';
-        });
-    }
-
-    // ── Submit Recommendation Evidence Modal & Handler ──────────────────
-    let _activeEvidenceItemId = null;
-
-    function openSubmitItemEvidenceModal(itemId, recoText, currentLink = '') {
-        _activeEvidenceItemId = itemId;
-        document.getElementById('evidence-item-text-preview').innerText = recoText;
-        document.getElementById('evidence-item-link').value = currentLink || '';
-        openModal('submit-item-evidence-modal');
-    }
-
-    function closeSubmitItemEvidenceModal() {
-        _activeEvidenceItemId = null;
-        closeModal('submit-item-evidence-modal');
-    }
-
-    function submitItemEvidence(e) {
-        e.preventDefault();
-        if (!_activeEvidenceItemId) return;
-
-        const link = document.getElementById('evidence-item-link').value.trim();
-        if (!link) {
-            alert('Please enter a valid evidence URL.');
-            return;
-        }
-
-        const btn = document.getElementById('evidence-item-submit-btn');
-        btn.disabled = true;
-        btn.textContent = 'Submitting...';
-
-        fetch(`/compliance/recommendations/${_activeEvidenceItemId}/evidence`, {
-            method: 'POST',
-            body: JSON.stringify({ evidence_link: link }),
-            headers: {
-                'Content-Type': 'application/json',
-                'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content,
-                'Accept': 'application/json',
-            },
-        })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                if (currentDetailId) {
-                    updateCardRecoCache(currentDetailId, _activeEvidenceItemId, {
-                        status: data.status,
-                        evidence_link: data.evidence_link,
-                        admin_remarks: null
-                    });
-                }
-                closeSubmitItemEvidenceModal();
-                alert('Evidence link submitted successfully! It is now queued for QA Admin review.');
-                if (_currentDetailCard) openDetailModal(_currentDetailCard);
-            } else {
-                alert(data.message || 'Error submitting evidence link.');
-            }
-        })
-        .catch(err => {
-            console.error('Evidence submission failed:', err);
-            alert('Failed to submit evidence.');
-        })
-        .finally(() => {
-            btn.disabled = false;
-            btn.textContent = 'Submit Evidence Link';
-        });
     }
 
     const accreditingBodiesMap = @json($dbAccreditingBodies->keyBy('code')->map(function($ab) {
@@ -3407,6 +2989,31 @@
             'areas' => $ab->areas ?? []
         ];
     }));
+
+    function getAreaTerminology(bodyCode) {
+        if (bodyCode === 'AUN-QA' || bodyCode === 'CHED' || bodyCode === 'PTC') {
+            return { singular: 'Criterion', plural: 'Criteria', lowerSingular: 'criterion' };
+        }
+        if (bodyCode === 'ACPHA') {
+            return { singular: 'Standard Area', plural: 'Standard Areas', lowerSingular: 'standard area' };
+        }
+        if (bodyCode === 'IACBE') {
+            return { singular: 'Accreditation Principle', plural: 'Accreditation Principles', lowerSingular: 'principle' };
+        }
+        return { singular: 'Area', plural: 'Areas', lowerSingular: 'area' };
+    }
+
+    function syncAreaTerminologyUI(modalPrefix, bodyCode) {
+        const terms = getAreaTerminology(bodyCode);
+        const labelEl = document.getElementById(modalPrefix + '-area-label');
+        const btnTextEl = document.getElementById(modalPrefix + '-area-btn-text');
+        if (labelEl) {
+            labelEl.innerText = bodyCode ? terms.plural : 'Areas / Criteria / Principles';
+        }
+        if (btnTextEl) {
+            btnTextEl.innerText = 'Add another ' + (bodyCode ? terms.lowerSingular : 'area');
+        }
+    }
 
     function addAreaRow(containerId, value = '') {
         const container = document.getElementById(containerId);
@@ -3428,7 +3035,8 @@
 
         // If no body is selected, disable the dropdown
         const disabledAttr = !selectedBody ? 'disabled' : '';
-        const placeholderText = !selectedBody ? 'Select Accrediting Body first' : 'Select Area';
+        const terms = getAreaTerminology(selectedBody);
+        const placeholderText = !selectedBody ? 'Select Accrediting Body first' : ('Select ' + terms.singular);
 
         let selectHtml = `<select name="areas[]" required ${disabledAttr} class="area-select block w-full px-3 py-1.5 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon">`;
         selectHtml += `<option value="" disabled ${!value ? 'selected' : ''}>${placeholderText}</option>`;
@@ -3474,7 +3082,9 @@
 
         const selectedBody = bodySelect.value;
         toggleDropdownNotice(modalPrefix, 'area', !!selectedBody);
+        syncAreaTerminologyUI(modalPrefix, selectedBody);
 
+        const terms = getAreaTerminology(selectedBody);
         const areas = (selectedBody && accreditingBodiesMap[selectedBody]) 
             ? (accreditingBodiesMap[selectedBody].areas || []) 
             : [];
@@ -3484,7 +3094,7 @@
             const currentValue = selectEl.value;
             selectEl.innerHTML = '';
             
-            const placeholderText = !selectedBody ? 'Select Accrediting Body first' : 'Select Area';
+            const placeholderText = !selectedBody ? 'Select Accrediting Body first' : ('Select ' + terms.singular);
             const defaultOpt = document.createElement('option');
             defaultOpt.value = '';
             defaultOpt.disabled = true;
@@ -3518,6 +3128,8 @@
                 }
             }
         });
+
+        syncGeneralAreaPreview(modalPrefix);
     }
 
 
@@ -3536,11 +3148,14 @@
     }
 
     function openDetailModal(card) {
+        if (!card) return;
+        if (typeof card === 'string' || typeof card === 'number') {
+            card = document.querySelector('#compliance-grid > [data-id="' + card + '"]') || document.querySelector('[data-id="' + card + '"]');
+        }
+        if (!card) return;
         _currentDetailCard = card;
         const id = card.getAttribute('data-id');
         const code = card.getAttribute('data-program-code');
-        const title = card.getAttribute('data-title');
-        const desc = card.getAttribute('data-desc') || 'No description provided.';
         const status = card.getAttribute('data-status');
         const priority = card.getAttribute('data-priority') || 'Medium';
         const due = card.getAttribute('data-due') || 'No deadline';
@@ -3556,96 +3171,17 @@
         const recommendation = card.getAttribute('data-recommendation') || 'No recommendation statement provided.';
         const category = card.getAttribute('data-category') || '';
         const area = card.getAttribute('data-area') || '';
+        const generalArea = card.getAttribute('data-general-area') || '';
         const actionPlan = card.getAttribute('data-action-plan') || 'No action plan formulated yet.';
         const visitDate = card.getAttribute('data-visit-date') || '';
-        const workflowStage = card.getAttribute('data-workflow-stage') || 'recommendation_created';
-
-        // Parse recommendation items
-        let recommendations = [];
-        try { recommendations = JSON.parse(card.getAttribute('data-recommendations') || '[]'); } catch(e) {}
 
         // Inject content
         document.getElementById('detail-program').innerText = code;
         document.getElementById('detail-body').innerText = body;
-        document.getElementById('detail-title').innerText = title;
-        
+
         currentDetailId = id; // Store ID globally for refresh support
 
-        // Build recommendations checklist display
-        const recoContainer = document.getElementById('detail-recommendation');
-        if (recommendations.length > 0) {
-            let html = '<div class="space-y-3">';
-            recommendations.forEach(function(item, idx) {
-                const itemId = item.recommendation_item_id || item.id;
-                const completed = item.is_completed || item.status === 'approved';
-                const itemStatus = item.status || (completed ? 'approved' : 'pending');
-
-                html += `<div class="bg-white rounded-xl p-3.5 border border-gray-200 shadow-2xs space-y-2.5 transition" id="modal-reco-row-${itemId}">`;
-                
-                // Header: Checkbox + Text + Status Badge
-                html += '<div class="flex items-start justify-between gap-3">';
-                html += '<div class="flex items-start gap-2.5 flex-1 min-w-0">';
-                if ("{{ $role }}" === 'QA Admin') {
-                    html += `<input type="checkbox" ${completed ? 'checked' : ''} onchange="toggleRecommendation(${itemId}, ${id})" class="w-4 h-4 rounded border-gray-300 text-hau-maroon focus:ring-hau-maroon mt-0.5 cursor-pointer shrink-0" title="QA Admin: Click to toggle approval completion" />`;
-                } else {
-                    html += `<input type="checkbox" ${completed ? 'checked' : ''} disabled class="w-4 h-4 rounded border-gray-300 text-hau-maroon mt-0.5 cursor-not-allowed opacity-75 shrink-0" title="Only QA Admin can directly check off items." />`;
-                }
-                html += `<div class="space-y-0.5 flex-1 min-w-0">`;
-                html += `<div class="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Recommendation #${idx + 1}</div>`;
-                html += `<p id="reco-text-modal-${itemId}" class="text-xs font-bold leading-relaxed ${completed ? 'line-through text-gray-400' : 'text-gray-900'}">${escapeHtml(item.text)}</p>`;
-                html += `</div></div>`;
-                html += `<div class="shrink-0" id="reco-status-badge-${itemId}">${getRecoStatusBadge(itemStatus, completed)}</div>`;
-                html += '</div>';
-
-                // Evidence link if present
-                if (item.evidence_link) {
-                    html += `<div class="bg-gray-50 rounded-lg p-2 border border-gray-150 flex items-center justify-between text-xs gap-2">`;
-                    html += `<span class="text-gray-500 font-semibold flex items-center gap-1"><svg class="w-3.5 h-3.5 text-hau-maroon" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg> Evidence:</span>`;
-                    html += `<a href="${escapeHtml(item.evidence_link)}" target="_blank" class="text-hau-maroon hover:underline font-mono font-bold truncate max-w-[280px]" title="${escapeHtml(item.evidence_link)}">${escapeHtml(item.evidence_link)} 🔗</a>`;
-                    html += `</div>`;
-                }
-
-                // Admin Remarks (if revision requested)
-                if (item.admin_remarks) {
-                    html += `<div class="bg-rose-50 border border-rose-200 rounded-lg p-2.5 text-xs text-rose-800 space-y-1" id="reco-remarks-box-${itemId}">`;
-                    html += `<strong class="font-bold flex items-center gap-1.5 text-rose-700"><svg class="w-3.5 h-3.5 text-rose-600 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg> QA Admin Revision Request Feedback:</strong>`;
-                    html += `<p class="font-medium text-rose-800 leading-relaxed">${escapeHtml(item.admin_remarks)}</p>`;
-                    html += `</div>`;
-                }
-
-                // Action Toolbar for this item
-                html += `<div class="flex items-center justify-between pt-2 border-t border-gray-100 flex-wrap gap-2 text-xs">`;
-                if ("{{ $role }}" === 'QA Admin') {
-                    html += `<div class="flex items-center gap-1.5">`;
-                    if (!completed) {
-                        html += `<button type="button" onclick="approveRecommendationItem(${itemId}, ${id})" class="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] rounded-lg transition shadow-2xs">`;
-                        html += `<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg> Approve Item`;
-                        html += `</button>`;
-                        html += `<button type="button" onclick="openRejectItemModal(${itemId}, '${escapeHtml(item.text).replace(/'/g, "\\'")}')" class="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-[11px] rounded-lg transition">`;
-                        html += `<svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg> Request Revision`;
-                        html += `</button>`;
-                    }
-                    html += `</div>`;
-                    html += `<button type="button" onclick="openSubmitItemEvidenceModal(${itemId}, '${escapeHtml(item.text).replace(/'/g, "\\'")}', '${escapeHtml(item.evidence_link || '').replace(/'/g, "\\'")}')" class="text-[11px] font-bold text-gray-600 hover:text-hau-maroon transition underline ml-auto">`;
-                    html += item.evidence_link ? 'Edit Evidence Link' : '+ Add Evidence Link';
-                    html += `</button>`;
-                } else {
-                    html += `<button type="button" onclick="openSubmitItemEvidenceModal(${itemId}, '${escapeHtml(item.text).replace(/'/g, "\\'")}', '${escapeHtml(item.evidence_link || '').replace(/'/g, "\\'")}')" class="inline-flex items-center gap-1 px-3 py-1.5 bg-hau-maroon hover:bg-hau-maroon-light text-white font-bold text-[11px] rounded-lg transition shadow-2xs">`;
-                    html += `<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/></svg>`;
-                    html += item.evidence_link ? 'Update Evidence Link' : 'Submit Evidence Link';
-                    html += `</button>`;
-                }
-                html += `</div>`;
-
-                html += `</div>`;
-            });
-            html += '</div>';
-            recoContainer.innerHTML = html;
-        } else {
-            recoContainer.innerText = recommendation;
-        }
-
-        document.getElementById('detail-description').innerText = desc;
+        document.getElementById('detail-recommendation').innerText = recommendation;
         document.getElementById('detail-action-plan').innerText = actionPlan;
         
         // School & Past name note
@@ -3664,11 +3200,16 @@
             document.getElementById('detail-contact-email').innerText = '';
         }
 
-        // Split and display Category and Area tags
+        // Split and display General Instrument, Area, and Category tags
         let catAreaHTML = '';
+        if (generalArea) {
+            generalArea.split(/[;]+/).forEach(ga => {
+                if (ga.trim()) catAreaHTML += '<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-indigo-50 text-indigo-700 tracking-wider uppercase mr-1 border border-indigo-200">' + escapeHtml(ga.trim()) + '</span>';
+            });
+        }
         if (area) {
-            area.split(/[,;]+/).forEach(a => {
-                if (a.trim()) catAreaHTML += '<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 tracking-wider uppercase mr-1 border border-slate-200/50">' + a.trim() + '</span>';
+            area.split(/[;]+/).forEach(a => {
+                if (a.trim()) catAreaHTML += '<span class="inline-flex px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700 tracking-wider uppercase mr-1 border border-slate-200/50">' + escapeHtml(a.trim()) + '</span>';
             });
         }
         if (category) {
@@ -3684,12 +3225,14 @@
         const statusBadge = document.getElementById('detail-status');
         statusBadge.innerText = status;
         statusBadge.className = 'inline-flex px-2.5 py-0.5 rounded-full text-xs font-bold border ';
-        if (status === 'Compliant') {
+        if (status === 'Accomplished') {
             statusBadge.classList.add('bg-emerald-50', 'text-emerald-700', 'border-emerald-100');
-        } else if (status === 'Non-Compliant') {
+        } else if (status === 'Pending Approval') {
+            statusBadge.classList.add('bg-blue-50', 'text-blue-700', 'border-blue-100');
+        } else if (status === 'Not Accomplished') {
             statusBadge.classList.add('bg-rose-50', 'text-rose-700', 'border-rose-100');
         } else {
-            statusBadge.classList.add('bg-gray-50', 'text-gray-600', 'border-gray-150');
+            statusBadge.classList.add('bg-amber-50', 'text-amber-700', 'border-amber-200');
         }
 
         // Priority badge styling
@@ -3716,80 +3259,6 @@
         } else {
             rejectedAlert.classList.add('hidden');
         }
-
-        // ── 4-Stage Workflow Timeline (with SVG icons) ────────────────────
-        const stageOrder = ['recommendation_created', 'action_plan_submitted', 'admin_reviewing', 'compliant'];
-        const stageMeta = {
-            recommendation_created: {
-                label: 'Recommendation Created',
-                descText: 'QA Admin logged the accreditor recommendation. Awaiting unit or department action plan.',
-                iconSvg: '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>',
-                dotDone: 'bg-hau-maroon text-white', dotActive: 'bg-hau-maroon/10 border-2 border-hau-maroon/40 text-hau-maroon', dotIdle: 'bg-gray-200 text-gray-400',
-                labelDone: 'text-gray-500 font-semibold', labelActive: 'text-hau-maroon font-black', labelIdle: 'text-gray-400 font-semibold',
-                descDone: 'text-gray-400', descActive: 'text-gray-600', descIdle: 'text-gray-300',
-                barDone: 'bg-hau-maroon/50', barIdle: 'bg-gray-200',
-            },
-            action_plan_submitted: {
-                label: 'Action Plan Submitted',
-                descText: 'Unit or Department submitted an action plan and evidence document for admin review.',
-                iconSvg: '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>',
-                dotDone: 'bg-hau-gold text-hau-maroon-dark', dotActive: 'bg-hau-gold/15 border-2 border-hau-gold text-hau-gold-dark', dotIdle: 'bg-gray-200 text-gray-400',
-                labelDone: 'text-gray-500 font-semibold', labelActive: 'text-hau-gold-dark font-black', labelIdle: 'text-gray-400 font-semibold',
-                descDone: 'text-gray-400', descActive: 'text-hau-gold-dark', descIdle: 'text-gray-300',
-                barDone: 'bg-hau-gold/60', barIdle: 'bg-gray-200',
-            },
-            admin_reviewing: {
-                label: 'Admin Reviews & Approves',
-                descText: 'QA Admin is reviewing the submitted action plan and evidence. Pending approval decision.',
-                iconSvg: '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>',
-                dotDone: 'bg-hau-maroon-dark text-white', dotActive: 'bg-hau-maroon/10 border-2 border-hau-maroon text-hau-maroon-dark', dotIdle: 'bg-gray-200 text-gray-400',
-                labelDone: 'text-gray-500 font-semibold', labelActive: 'text-hau-maroon-dark font-black', labelIdle: 'text-gray-400 font-semibold',
-                descDone: 'text-gray-400', descActive: 'text-hau-maroon', descIdle: 'text-gray-300',
-                barDone: 'bg-hau-maroon/50', barIdle: 'bg-gray-200',
-            },
-            compliant: {
-                label: 'Status: Compliant',
-                descText: 'Admin approved the action plan. Status has been automatically updated to Compliant.',
-                iconSvg: '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>',
-                dotDone: 'bg-emerald-500 text-white', dotActive: 'bg-emerald-50 border-2 border-emerald-400 text-emerald-700', dotIdle: 'bg-gray-200 text-gray-400',
-                labelDone: 'text-gray-500 font-semibold', labelActive: 'text-emerald-800 font-black', labelIdle: 'text-gray-400 font-semibold',
-                descDone: 'text-gray-400', descActive: 'text-emerald-700', descIdle: 'text-gray-300',
-                barDone: 'bg-emerald-400', barIdle: 'bg-gray-200',
-            },
-        };
-
-        const currentStageIdx = stageOrder.indexOf(workflowStage);
-        let timelineHTML = '';
-        stageOrder.forEach(function(s, i) {
-            const meta = stageMeta[s];
-            const isDone = i < currentStageIdx;
-            const isActive = i === currentStageIdx;
-            const isLast = i === stageOrder.length - 1;
-            const dotClass = isDone ? meta.dotDone : isActive ? meta.dotActive : meta.dotIdle;
-            const labelClass = isDone ? meta.labelDone : isActive ? meta.labelActive : meta.labelIdle;
-            const descClass = isDone ? meta.descDone : isActive ? meta.descActive : meta.descIdle;
-            const barClass = isDone ? meta.barDone : meta.barIdle;
-            const iconContent = isDone ? '<svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>' : meta.iconSvg;
-            let stepDesc = meta.descText;
-            if (isActive && approvalState === 'Rejected' && s === 'recommendation_created') {
-                stepDesc = 'Rejected by admin — please revise and resubmit your action plan.';
-            }
-            const pendingEvidenceLink = (isActive && pendingLink && s === 'admin_reviewing')
-                ? '<a href="' + pendingLink + '" target="_blank" class="text-[10px] text-hau-maroon hover:underline font-mono mt-0.5 block flex items-center gap-1"><svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path></svg> Pending Evidence Link</a>'
-                : '';
-            timelineHTML += '<div class="flex gap-3' + (isLast ? '' : ' pb-3') + '">'
-                + '<div class="flex flex-col items-center shrink-0">'
-                + '<span class="w-7 h-7 rounded-full flex items-center justify-center text-sm font-black ' + dotClass + ' shrink-0">' + iconContent + '</span>'
-                + (!isLast ? '<div class="w-0.5 flex-1 mt-1 rounded ' + barClass + '"></div>' : '')
-                + '</div>'
-                + '<div class="pt-0.5 pb-3 min-w-0">'
-                + '<p class="text-xs ' + labelClass + ' leading-none mb-0.5">' + meta.label + '</p>'
-                + '<p class="text-[10px] ' + descClass + ' leading-relaxed">' + stepDesc + '</p>'
-                + pendingEvidenceLink
-                + '</div>'
-                + '</div>';
-        });
-        document.getElementById('detail-workflow-steps').innerHTML = timelineHTML;
 
         // Link container
         const linkContainer = document.getElementById('detail-link-container');
@@ -3864,7 +3333,7 @@
 
                         cellsHtml += '<td class="px-3 py-2.5 text-center border-r border-gray-150 align-middle">';
                         if (match) {
-                            const isApproved = (match.status === 'Compliant' && match.approval_state !== 'Pending Approval');
+                            const isApproved = (match.status === 'Accomplished' && match.approval_state !== 'Pending Approval');
                             const isReview = (match.approval_state === 'Pending Approval');
                             const isRej = (match.approval_state === 'Rejected');
 
@@ -3894,7 +3363,7 @@
                                 }
                                 cellsHtml += '<button type="button" onclick="openCellSubmitModal(' + match.id + ', ' + id + ', \'' + escapeHtml(sName) + '\', \'' + escapeHtml(u.name) + '\', \'' + escapeHtml(match.rejection_reason || '') + '\')" class="px-2 py-0.5 bg-rose-600 hover:bg-rose-700 text-white font-bold rounded text-[9px] transition mt-0.5">Submit Revision</button>';
                             } else {
-                                cellsHtml += '<span class="inline-flex items-center gap-1 px-1.5 py-0.25 rounded text-[9px] font-medium bg-gray-100 text-gray-600 border border-gray-200">Pending</span>';
+                                cellsHtml += '<span class="inline-flex items-center gap-1 px-1.5 py-0.25 rounded text-[9px] font-medium bg-amber-50 text-amber-700 border border-amber-200">Resolution &amp; Tracking</span>';
                                 cellsHtml += '<button type="button" onclick="openCellSubmitModal(' + match.id + ', ' + id + ', \'' + escapeHtml(sName) + '\', \'' + escapeHtml(u.name) + '\', \'\')" class="px-2.5 py-0.5 bg-hau-maroon hover:bg-hau-maroon-dark text-white font-bold rounded text-[9px] shadow-2xs transition mt-0.5">+ Add Link</button>';
                             }
                             cellsHtml += '</div>';
@@ -4065,10 +3534,14 @@
     }
 
     function openEditModal(card) {
+        if (!card) return;
+        if (typeof card === 'string' || typeof card === 'number') {
+            card = document.querySelector('#compliance-grid > [data-id="' + card + '"]') || document.querySelector('[data-id="' + card + '"]');
+        }
+        if (!card) return;
         const id = card.getAttribute('data-id');
         const programId = card.getAttribute('data-program-id');
-        const title = card.getAttribute('data-title');
-        const desc = card.getAttribute('data-desc');
+        const recommendation = card.getAttribute('data-recommendation') || '';
         const status = card.getAttribute('data-status');
         const priority = card.getAttribute('data-priority') || 'Medium';
         const due = card.getAttribute('data-due');
@@ -4083,10 +3556,6 @@
         const category = card.getAttribute('data-category') || '';
         const actionPlan = card.getAttribute('data-action-plan') || '';
         const visitDate = card.getAttribute('data-visit-date') || '';
-
-        // Parse recommendation items for edit
-        let recommendations = [];
-        try { recommendations = JSON.parse(card.getAttribute('data-recommendations') || '[]'); } catch(e) {}
 
         // Populate dynamic program & unit dropdowns in Edit Modal
         const editProgList = document.getElementById('edit-programs-list');
@@ -4147,8 +3616,7 @@
             if (el) el.value = val || '';
         };
 
-        setVal('edit-title', title);
-        setVal('edit-desc', desc);
+        setVal('edit-recommendation', recommendation);
         setVal('edit-status', status);
         setVal('edit-priority', priority);
         setVal('edit-due', due);
@@ -4168,6 +3636,7 @@
 
         setVal('edit-link', link);
         setVal('edit-accrediting_body', body);
+        setVal('edit-general_area', card.getAttribute('data-general-area') || '');
         setVal('edit-action_plan', actionPlan);
         setVal('edit-visit_date', visitDate);
 
@@ -4175,7 +3644,7 @@
         const editAreasList = document.getElementById('edit-areas-list');
         editAreasList.innerHTML = '';
         if (area) {
-            const areas = area.split(/[,;]+/);
+            const areas = area.split(/[;]+/);
             areas.forEach(function(ar) {
                 ar = ar.trim();
                 if (ar) {
@@ -4187,38 +3656,25 @@
             addAreaRow('edit-areas-list');
         }
 
-
-
-        // Populate recommendation rows
-        const editRecoList = document.getElementById('edit-recommendations-list');
-        editRecoList.innerHTML = '';
-        if (recommendations.length > 0) {
-            recommendations.forEach(function(item) {
-                const row = document.createElement('div');
-                row.className = 'flex items-center gap-2 reco-row-animate';
-                row.innerHTML = '<input type="text" name="recommendations[]" required value="' + (item.text || '').replace(/"/g, '&quot;') + '" class="block w-full px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon" />' +
-                    '<button type="button" onclick="removeRecoRow(this)" class="p-1.5 text-gray-400 hover:text-rose-600 rounded transition shrink-0" title="Remove">' +
-                    '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg></button>';
-                editRecoList.appendChild(row);
-            });
-        } else {
-            addRecoRow('edit-recommendations-list');
-        }
-
         document.getElementById('edit-form').action = `/compliance/${id}`;
 
         // Toggle dropdown helper notices based on loaded data
         toggleDropdownNotice('edit', 'area', !!body);
+        syncAreaTerminologyUI('edit', body);
 
         filterProgramsBySchool('edit');
         openModal('edit-modal');
     }
 
     function openProposeModal(card, assignmentId = null, initialLink = '', initialPlan = '') {
+        if (!card) return;
+        if (typeof card === 'string' || typeof card === 'number') {
+            card = document.querySelector('#compliance-grid > [data-id="' + card + '"]') || document.querySelector('[data-id="' + card + '"]');
+        }
+        if (!card) return;
         const id = card.getAttribute('data-id');
         const code = card.getAttribute('data-program-code');
         const body = card.getAttribute('data-body') || 'Accreditor';
-        const title = card.getAttribute('data-title');
         const reco = card.getAttribute('data-recommendation') || '';
         const pendingStatus = card.getAttribute('data-pending-status') || card.getAttribute('data-status');
         const pendingLink = initialLink || card.getAttribute('data-pending-link') || card.getAttribute('data-link');
@@ -4240,7 +3696,6 @@
 
         document.getElementById('propose-task-program').innerText = code;
         document.getElementById('propose-task-body').innerText = body;
-        document.getElementById('propose-task-title').innerText = title;
         
         if (reco) {
             document.getElementById('propose-reco-container').style.display = 'block';
@@ -4281,7 +3736,7 @@
                     const tName = a.program_code ? (a.program_code + ' — ' + (a.program_name || '')) : (a.school_name ? a.school_name : (a.unit_name || 'Department Target'));
                     const opt = document.createElement('option');
                     opt.value = a.id;
-                    opt.textContent = tName + ' (' + (a.status || 'Pending') + ')';
+                    opt.textContent = tName + ' (' + (a.status || 'Resolution and Tracking') + ')';
                     opt.setAttribute('data-link', a.pending_document_link || a.document_link || '');
                     opt.setAttribute('data-plan', a.action_plan || '');
                     if (assignmentId && String(a.id) === String(assignmentId)) {
@@ -4516,6 +3971,13 @@
                 updateAreasForModal('edit');
             });
         }
+
+        document.addEventListener('change', function(e) {
+            if (e.target && e.target.classList && e.target.classList.contains('area-select')) {
+                const isEdit = !!e.target.closest('#edit-areas-list');
+                syncGeneralAreaPreview(isEdit ? 'edit' : 'add');
+            }
+        });
     }
 
     function addSchoolDropdownRow(containerId, selectedVal = '') {
@@ -4613,6 +4075,57 @@
         }
     }
 
+    function handleImportFileChange(input) {
+        const labelEl = document.getElementById('import-file-name-label');
+        const hintEl = document.getElementById('import-file-hint-label');
+        const errorEl = document.getElementById('import-file-error');
+        const dropzoneEl = document.getElementById('import-file-dropzone');
+        if (!labelEl) return;
+
+        if (errorEl) errorEl.classList.add('hidden');
+        if (dropzoneEl) {
+            dropzoneEl.classList.remove('border-rose-400', 'bg-rose-50/40');
+        }
+
+        if (input.files && input.files[0]) {
+            const file = input.files[0];
+            const sizeText = file.size >= 1024 * 1024
+                ? (file.size / (1024 * 1024)).toFixed(2) + ' MB'
+                : Math.max(1, Math.round(file.size / 1024)) + ' KB';
+
+            labelEl.innerHTML = '<span class="text-emerald-700 font-bold flex items-center gap-1.5">'
+                + '<svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>'
+                + '<span class="truncate">' + escapeHtml(file.name) + '</span>'
+                + '</span>';
+            if (hintEl) hintEl.textContent = 'Selected file size: ' + sizeText;
+        } else {
+            labelEl.textContent = 'Choose Excel or CSV file to upload';
+            if (hintEl) hintEl.textContent = 'XLSX, XLS, or UTF-8 CSV (Max: 5MB)';
+        }
+    }
+
+    function handleImportFileDrop(event) {
+        event.preventDefault();
+        const dropzoneEl = document.getElementById('import-file-dropzone');
+        const fileInput = document.getElementById('import-csv-file');
+        if (dropzoneEl) dropzoneEl.classList.remove('border-hau-maroon', 'bg-hau-maroon/5');
+        if (fileInput && event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files.length > 0) {
+            fileInput.files = event.dataTransfer.files;
+            handleImportFileChange(fileInput);
+        }
+    }
+
+    function validateImportForm() {
+        const fileInput = document.getElementById('import-csv-file');
+        const errorEl = document.getElementById('import-file-error');
+        const dropzoneEl = document.getElementById('import-file-dropzone');
+        if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+            if (errorEl) errorEl.classList.remove('hidden');
+            if (dropzoneEl) dropzoneEl.classList.add('border-rose-400', 'bg-rose-50/40');
+            return false;
+        }
+        return true;
+    }
 
 </script>
 
@@ -4654,83 +4167,75 @@
     </div>
 </div>
 
-<!-- ================= PER-RECOMMENDATION ITEM REJECTION / REVISION MODAL ================= -->
-<div id="reject-item-modal" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-gray-900/70 backdrop-blur-xs hidden">
-    <div class="bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden transform scale-95 transition-all">
+<!-- ================= IMPORT RECOMMENDATIONS CSV MODAL ================= -->
+<div id="import-csv-modal" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-gray-900/70 backdrop-blur-xs hidden">
+    <div class="bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-w-lg overflow-hidden transform scale-95 transition-all">
         <div class="modal-dark-header relative flex items-center justify-between text-white shrink-0 border-b border-white/10" style="background: linear-gradient(135deg, #5c0000 0%, #2f0000 55%, #150000 100%); padding: 1.25rem 1.5rem; color: #ffffff;">
             <div class="flex items-center gap-3.5">
                 <div class="modal-icon-badge w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-white shadow-inner shrink-0" style="color: #ffffff;">
                     <svg class="w-5 h-5 text-white" style="color: #ffffff; stroke: #ffffff;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/>
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                     </svg>
                 </div>
                 <div>
-                    <h3 class="text-base font-bold text-white tracking-wide" style="color: #ffffff;">Request Revision</h3>
-                    <p class="text-xs text-white/80 font-normal mt-0.5" style="color: rgba(255, 255, 255, 0.85);">Provide feedback on specific recommendation</p>
+                    <h3 class="text-base font-bold text-white tracking-wide" style="color: #ffffff;">Bulk Import Recommendations (Excel / CSV)</h3>
+                    <p class="text-xs text-white/80 font-normal mt-0.5" style="color: rgba(255, 255, 255, 0.85);">Upload an Excel (.xlsx/.xls) or CSV file to log multiple recommendations at once</p>
                 </div>
             </div>
-            <button type="button" onclick="closeRejectItemModal()" class="modal-close-btn p-2 text-white hover:bg-white/20 rounded-xl transition cursor-pointer" style="color: #ffffff;">
+            <button type="button" onclick="closeModal('import-csv-modal')" class="modal-close-btn p-2 text-white hover:bg-white/20 rounded-xl transition cursor-pointer" style="color: #ffffff;">
                 <svg class="w-5 h-5 text-white" style="color: #ffffff; stroke: #ffffff;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
                 </svg>
             </button>
         </div>
-        <form onsubmit="submitRejectItem(event)">
+        <form action="{{ route('compliance.import') }}" method="POST" enctype="multipart/form-data" onsubmit="return validateImportForm()">
+            @csrf
             <div class="p-6 space-y-4">
-                <div class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-900">
-                    <span class="text-[10px] font-bold text-rose-600 uppercase tracking-wider block mb-1">Target Recommendation:</span>
-                    <p id="reject-item-text-preview" class="font-semibold leading-relaxed"></p>
+                <div class="bg-hau-maroon/5 border border-hau-maroon/15 rounded-xl p-3.5 text-xs text-gray-700 space-y-2">
+                    <div class="flex items-center justify-between gap-2">
+                        <span class="font-bold text-hau-maroon uppercase tracking-wider text-[10px]">Expected Excel / CSV Template Format</span>
+                        <a href="{{ route('compliance.import-template') }}" class="inline-flex items-center gap-1 px-2.5 py-1 bg-white border border-hau-maroon/30 text-hau-maroon hover:bg-hau-maroon hover:text-white rounded-lg text-[11px] font-bold transition whitespace-nowrap shrink-0">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" /></svg>
+                            Download Template
+                        </a>
+                    </div>
+                    <p class="text-[11px] text-gray-600 leading-relaxed">
+                        Required columns: <strong class="text-gray-900">Recommendation</strong> and <strong class="text-gray-900">Accrediting Body</strong>.
+                        Optional: <span class="font-mono text-[10px]">Status, Priority, School / College, Academic Program(s), Area / Criterion / Principle, Category, Unit or Department, Contact Person, Contact Email, Due Date, Visit Date, Action Plan, Document / Evidence Links</span>.
+                    </p>
                 </div>
-                <div>
-                    <label for="reject-item-remarks" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Revision Reason / Feedback Notes</label>
-                    <textarea id="reject-item-remarks" required rows="3" placeholder="e.g. Evidence link is missing required dean endorsement. Please attach updated file." class="block w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500"></textarea>
-                    <span class="text-[10px] text-gray-400 mt-1 block">This feedback will be displayed directly to the submitting unit on this recommendation item.</span>
-                </div>
-            </div>
-            <div class="bg-gray-50 px-6 py-4 flex justify-end gap-3 border-t border-gray-200">
-                <button type="button" onclick="closeRejectItemModal()" class="px-4 py-2 border border-gray-300 text-xs font-semibold rounded-xl text-gray-700 bg-white hover:bg-gray-50 transition cursor-pointer">Cancel</button>
-                <button type="submit" id="reject-item-submit-btn" class="px-5 py-2 bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">Send Revision Request</button>
-            </div>
-        </form>
-    </div>
-</div>
 
-<!-- ================= PER-RECOMMENDATION EVIDENCE SUBMISSION MODAL ================= -->
-<div id="submit-item-evidence-modal" class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-gray-900/70 backdrop-blur-xs hidden">
-    <div class="bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-w-md overflow-hidden transform scale-95 transition-all">
-        <div class="modal-dark-header relative flex items-center justify-between text-white shrink-0 border-b border-white/10" style="background: linear-gradient(135deg, #5c0000 0%, #2f0000 55%, #150000 100%); padding: 1.25rem 1.5rem; color: #ffffff;">
-            <div class="flex items-center gap-3.5">
-                <div class="modal-icon-badge w-10 h-10 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center text-white shadow-inner shrink-0" style="color: #ffffff;">
-                    <svg class="w-5 h-5 text-white" style="color: #ffffff; stroke: #ffffff;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"/>
-                    </svg>
-                </div>
                 <div>
-                    <h3 class="text-base font-bold text-white tracking-wide" style="color: #ffffff;">Attach Evidence</h3>
-                    <p class="text-xs text-white/80 font-normal mt-0.5" style="color: rgba(255, 255, 255, 0.85);">Submit document link for recommendation item</p>
-                </div>
-            </div>
-            <button type="button" onclick="closeSubmitItemEvidenceModal()" class="modal-close-btn p-2 text-white hover:bg-white/20 rounded-xl transition cursor-pointer" style="color: #ffffff;">
-                <svg class="w-5 h-5 text-white" style="color: #ffffff; stroke: #ffffff;" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
-            </button>
-        </div>
-        <form onsubmit="submitItemEvidence(event)">
-            <div class="p-6 space-y-4">
-                <div class="bg-hau-maroon/5 border border-hau-maroon/10 rounded-xl p-3 text-xs text-gray-800">
-                    <span class="text-[10px] font-bold text-hau-maroon uppercase tracking-wider block mb-1">Recommendation Item:</span>
-                    <p id="evidence-item-text-preview" class="font-semibold leading-relaxed text-gray-900"></p>
-                </div>
-                <div>
-                    <label for="evidence-item-link" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">Evidence Document URL (SharePoint / Google Drive / Cloud Link)</label>
-                    <input type="url" id="evidence-item-link" required placeholder="https://onedrive.live.com/... or https://drive.google.com/..." class="block w-full px-3 py-2 border border-gray-300 rounded-lg text-xs focus:outline-none focus:ring-2 focus:ring-hau-maroon/20 focus:border-hau-maroon font-mono" />
-                    <span class="text-[10px] text-gray-400 mt-1 block">Submitting this evidence link will notify QA Admin and move the item status to <strong>Under Review</strong>.</span>
+                    <label for="import-csv-file" class="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1.5">Select Excel or CSV File <span class="text-rose-500">*</span></label>
+                    <label for="import-csv-file"
+                           id="import-file-dropzone"
+                           ondragover="event.preventDefault(); this.classList.add('border-hau-maroon', 'bg-hau-maroon/5');"
+                           ondragleave="this.classList.remove('border-hau-maroon', 'bg-hau-maroon/5');"
+                           ondrop="handleImportFileDrop(event)"
+                           class="group flex items-center justify-between gap-3 p-3.5 border-2 border-dashed border-gray-300 hover:border-hau-maroon/60 rounded-xl bg-gray-50/70 hover:bg-hau-maroon/5 transition-all cursor-pointer">
+                        <div class="flex items-center gap-3 min-w-0 pr-2">
+                            <div class="w-9 h-9 rounded-xl bg-hau-maroon/10 text-hau-maroon flex items-center justify-center shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+                                </svg>
+                            </div>
+                            <div class="min-w-0">
+                                <p id="import-file-name-label" class="text-xs font-semibold text-gray-700 truncate">Choose Excel or CSV file to upload</p>
+                                <p id="import-file-hint-label" class="text-[11px] text-gray-400">XLSX, XLS, or UTF-8 CSV (Max: 5MB)</p>
+                            </div>
+                        </div>
+                        <span class="inline-flex items-center px-3.5 py-1.5 bg-hau-maroon text-white text-xs font-bold rounded-xl shadow-xs shrink-0" style="background-color: #5c0000; color: #ffffff;">
+                            Browse File
+                        </span>
+                    </label>
+                    <input type="file" name="csv_file" id="import-csv-file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" onchange="handleImportFileChange(this)" />
+                    <p id="import-file-error" class="text-[11px] font-semibold text-rose-600 mt-1.5 hidden">Please choose an Excel (.xlsx, .xls) or CSV file before importing.</p>
+                    <p class="text-[10px] text-gray-400 mt-1.5">Each row creates a separate recommendation record.</p>
                 </div>
             </div>
             <div class="bg-gray-50 px-6 py-4 flex justify-end gap-3 border-t border-gray-200">
-                <button type="button" onclick="closeSubmitItemEvidenceModal()" class="px-4 py-2 border border-gray-300 text-xs font-semibold rounded-xl text-gray-700 bg-white hover:bg-gray-50 transition cursor-pointer">Cancel</button>
-                <button type="submit" id="evidence-item-submit-btn" class="px-5 py-2 bg-hau-maroon hover:bg-hau-maroon-dark text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">Submit Evidence Link</button>
+                <button type="button" onclick="closeModal('import-csv-modal')" class="px-4 py-2 border border-gray-300 text-xs font-semibold rounded-xl text-gray-700 bg-white hover:bg-gray-50 transition cursor-pointer">Cancel</button>
+                <button type="submit" class="px-5 py-2 bg-hau-maroon hover:bg-hau-maroon-light text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">Import Recommendations</button>
             </div>
         </form>
     </div>

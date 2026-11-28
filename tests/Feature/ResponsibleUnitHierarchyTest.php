@@ -110,8 +110,7 @@ class ResponsibleUnitHierarchyTest extends TestCase
     {
         $response = $this->actingAs($this->admin)->post(route('compliance.store'), [
             'program_id' => $this->program->program_id,
-            'title' => 'Submit network schema diagrams',
-            'status' => 'Pending',
+            'status' => 'Resolution and Tracking',
             'priority' => 'High',
             'responsible_unit_id' => $this->unit->responsible_unit_id,
             'categories' => ['Resurvey Feedback'],
@@ -123,7 +122,7 @@ class ResponsibleUnitHierarchyTest extends TestCase
 
         $response->assertRedirect(route('compliance.index'));
         $this->assertDatabaseHas('compliance_records', [
-            'title' => 'Submit network schema diagrams',
+            'recommendation' => 'Draw topological map',
             'responsible_unit_id' => $this->unit->responsible_unit_id,
             'responsible_unit' => 'School of Computing',
             'category' => 'Resurvey Feedback',

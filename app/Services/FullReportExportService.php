@@ -8,10 +8,10 @@ use App\Models\ComplianceAssignment;
 use App\Models\ComplianceRecord;
 use App\Models\GraduateRecord;
 use App\Models\Program;
-use App\Models\RecommendationItem;
 use App\Models\ResponsibleUnit;
 use App\Models\RiskItem;
 use App\Models\User;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
@@ -68,40 +68,35 @@ class FullReportExportService
         $sheet2->setTitle('Accreditations');
         $this->buildAccreditationsSheet($sheet2);
 
-        // Sheet 3: Compliance Tasks
+        // Sheet 3: Compliance & Recommendations
         $sheet3 = $spreadsheet->createSheet();
         $sheet3->setTitle('Compliance Tasks');
         $this->buildComplianceSheet($sheet3);
 
-        // Sheet 4: Recommendations
+        // Sheet 4: Target Matrix
         $sheet4 = $spreadsheet->createSheet();
-        $sheet4->setTitle('Recommendations');
-        $this->buildRecommendationsSheet($sheet4);
+        $sheet4->setTitle('Target Matrix');
+        $this->buildTargetMatrixSheet($sheet4);
 
-        // Sheet 5: Target Matrix
+        // Sheet 5: Academic Programs
         $sheet5 = $spreadsheet->createSheet();
-        $sheet5->setTitle('Target Matrix');
-        $this->buildTargetMatrixSheet($sheet5);
+        $sheet5->setTitle('Academic Programs');
+        $this->buildProgramsSheet($sheet5);
 
-        // Sheet 6: Academic Programs
+        // Sheet 6: Risk Monitor
         $sheet6 = $spreadsheet->createSheet();
-        $sheet6->setTitle('Academic Programs');
-        $this->buildProgramsSheet($sheet6);
+        $sheet6->setTitle('Risk Monitor');
+        $this->buildRiskSheet($sheet6);
 
-        // Sheet 7: Risk Monitor
+        // Sheet 7: Graduates Tracker
         $sheet7 = $spreadsheet->createSheet();
-        $sheet7->setTitle('Risk Monitor');
-        $this->buildRiskSheet($sheet7);
+        $sheet7->setTitle('Graduates Tracker');
+        $this->buildGraduatesSheet($sheet7);
 
-        // Sheet 8: Graduates Tracker
+        // Sheet 8: Responsible Units
         $sheet8 = $spreadsheet->createSheet();
-        $sheet8->setTitle('Graduates Tracker');
-        $this->buildGraduatesSheet($sheet8);
-
-        // Sheet 9: Responsible Units
-        $sheet9 = $spreadsheet->createSheet();
-        $sheet9->setTitle('Responsible Units');
-        $this->buildUnitsSheet($sheet9);
+        $sheet8->setTitle('Responsible Units');
+        $this->buildUnitsSheet($sheet8);
 
         // Set active sheet back to Summary
         $spreadsheet->setActiveSheetIndex(0);
@@ -187,12 +182,8 @@ class FullReportExportService
         $expiredAccreditations = Accreditation::where('status', 'Expired')->count();
 
         $totalComplianceTasks = ComplianceRecord::count();
-        $compliantTasks = ComplianceRecord::where('status', 'Compliant')->count();
+        $compliantTasks = ComplianceRecord::where('status', 'Accomplished')->count();
         $complianceRate = $totalComplianceTasks > 0 ? round(($compliantTasks / $totalComplianceTasks) * 100) : 0;
-
-        $totalRecs = RecommendationItem::count();
-        $completedRecs = RecommendationItem::where('is_completed', true)->count();
-        $recsRate = $totalRecs > 0 ? round(($completedRecs / $totalRecs) * 100) : 0;
 
         $totalRisks = RiskItem::count();
         $openRisks = RiskItem::whereIn('status', ['Open', 'In Progress'])->count();
@@ -211,7 +202,7 @@ class FullReportExportService
         // Row 2 of Cards (Rows 15-17)
         $this->renderMetricCard($sheet, 'A15', 'B17', 'ACCREDITATION SCOPE', "{$activeAccreditations} Certifications", "{$localAccreditedCount} Local | {$intlAccreditedCount} Int'l", '1E40AF', 'EFF6FF');
         $this->renderMetricCard($sheet, 'C15', 'D17', 'QA ATTENTION CENTER', "{$expiringAccreditations} Expiring/Lapsed", "{$openRisks} Active Risks | {$candidateProgramsCount} Candidate", '92400E', 'FEF3C7');
-        $this->renderMetricCard($sheet, 'E15', 'G17', 'COMPLIANCE & RECOMMENDATIONS', "{$complianceRate}% Compliant", "{$completedRecs} of {$totalRecs} Recommendations Done ({$recsRate}%)", '6B21A8', 'FAF5FF');
+        $this->renderMetricCard($sheet, 'E15', 'G17', 'COMPLIANCE & RECOMMENDATIONS', "{$complianceRate}% Accomplished", "{$compliantTasks} of {$totalComplianceTasks} Recommendations Accomplished", '6B21A8', 'FAF5FF');
 
         // ================= 4. DETAILED INSTITUTIONAL SUMMARY MATRIX =================
         $sheet->mergeCells('A19:G19');
@@ -233,9 +224,8 @@ class FullReportExportService
             ['Accreditations', 'Active Certifications', $activeAccreditations, 'Certificates', "{$activeAccreditations} Active", 'Currently valid certifications across all colleges', 'Accreditations'],
             ['QA Attention Center', 'Expiring / Lapsed Soon (< 6 Mos)', $expiringAccreditations, 'Certificates', $expiringAccreditations > 0 ? 'Expiring/Lapsed' : 'Optimal', 'Accreditations approaching expiry date', 'Accreditations'],
             ['QA Attention Center', 'Expired Accreditations', $expiredAccreditations, 'Certificates', $expiredAccreditations > 0 ? 'Expired' : 'Optimal', 'Requires formal revisit application from accreditor', 'Accreditations'],
-            ['Compliance Tracker', 'Total Compliance Tasks', $totalComplianceTasks, 'Tasks', "{$complianceRate}% Compliant", 'Documentation audits and action plan tasks', 'Compliance Tasks'],
-            ['Compliance Tracker', 'Compliant Tasks', $compliantTasks, 'Tasks', "{$compliantTasks} Compliant", 'Tasks with approved evidence and verified documentation', 'Compliance Tasks'],
-            ['Recommendations', 'Total Recommendation Checklist Items', $totalRecs, 'Items', "{$recsRate}% Completed", "{$completedRecs} of {$totalRecs} recommendation items completed", 'Recommendations'],
+            ['Compliance Tracker', 'Total Compliance Recommendations', $totalComplianceTasks, 'Items', "{$complianceRate}% Accomplished", 'Accreditor recommendations and action plan commitments', 'Compliance Tasks'],
+            ['Compliance Tracker', 'Accomplished Recommendations', $compliantTasks, 'Items', "{$compliantTasks} Accomplished", 'Recommendations with approved evidence and verified documentation', 'Compliance Tasks'],
             ['Risk Monitor', 'Total Monitored QA Risks', $totalRisks, 'Risks', "{$openRisks} Active", 'Tracked quality gaps, non-compliance alerts, and mitigation plans', 'Risk Monitor'],
         ];
 
@@ -337,6 +327,44 @@ class FullReportExportService
 
         foreach ($collegeRates as $idx => $meta) {
             $rowNum = $collegeHeaderRow + 1 + $idx;
+            $this->applyAccreditationRateStyle($sheet, "F{$rowNum}", (float)$meta['rate'], (int)$meta['count']);
+        }
+
+        // ================= 7. GENERAL INSTRUMENT CROSS-BODY OVERVIEW =================
+        $giStartRow = $lastCRow + 2;
+        $sheet->mergeCells("A{$giStartRow}:G{$giStartRow}");
+        $sheet->setCellValue("A{$giStartRow}", '5. GENERAL INSTRUMENT OVERVIEW (CROSS-BODY AREAS)');
+        $this->applySectionHeaderStyle($sheet, "A{$giStartRow}:G{$giStartRow}");
+        $sheet->getRowDimension($giStartRow)->setRowHeight(24);
+
+        $giHeaderRow = $giStartRow + 2;
+        $giHeaders = ['General Instrument Domain', 'Total Items', 'Accomplished', 'Pending Approval', 'Resolution / Not Accomp.', 'Accomplishment Rate (%)', 'Accrediting Bodies'];
+        $giTableData = [$giHeaders];
+        $giRates = [];
+
+        foreach (GeneralInstrumentService::buildSummary(ComplianceRecord::all()) as $gi) {
+            $openCount = $gi->resolution_tracking + $gi->not_accomplished;
+            $giTableData[] = [
+                $gi->domain,
+                $gi->total,
+                $gi->accomplished,
+                $gi->pending_approval,
+                $openCount,
+                "{$gi->rate}%",
+                !empty($gi->bodies) ? implode(', ', $gi->bodies) : '—',
+            ];
+            $giRates[] = ['rate' => $gi->rate, 'count' => $gi->total];
+        }
+
+        $sheet->fromArray($giTableData, null, "A{$giHeaderRow}");
+        $this->applyTableHeaderStyle($sheet, "A{$giHeaderRow}:G{$giHeaderRow}");
+        $sheet->getRowDimension($giHeaderRow)->setRowHeight(22);
+
+        $lastGiRow = $giHeaderRow + count($giTableData) - 1;
+        $this->applyBulkTableStyle($sheet, "A" . ($giHeaderRow + 1) . ":G{$lastGiRow}");
+
+        foreach ($giRates as $idx => $meta) {
+            $rowNum = $giHeaderRow + 1 + $idx;
             $this->applyAccreditationRateStyle($sheet, "F{$rowNum}", (float)$meta['rate'], (int)$meta['count']);
         }
 
@@ -448,19 +476,19 @@ class FullReportExportService
     }
 
     /**
-     * Build Tab 3: Compliance Tasks
+     * Build Tab 3: Compliance & Recommendations
      */
     private function buildComplianceSheet(Worksheet $sheet): void
     {
         $sheet->setShowGridlines(true);
 
-        $this->createSheetTitleBanner($sheet, 'RECOMMENDATIONS & COMPLIANCE TRACKER', 'Documentation audits, action commitments, department responsibilities, and completion progress.', 'A1:M1');
+        $this->createSheetTitleBanner($sheet, 'RECOMMENDATIONS & COMPLIANCE TRACKER', 'Accreditor recommendations, action commitments, department responsibilities, and completion status.', 'A1:M1');
 
         $headers = [
-            'Task ID', 'Compliance Task Title', 'School / College',
+            'Compliance ID', 'Recommendation', 'School / College',
             'Responsible Unit', 'Contact Person', 'Contact Email',
-            'Priority', 'Accrediting Body', 'Area / Category', 'Overall Status',
-            'Approval State', 'Progress Rate', 'Due Date'
+            'Priority', 'Accrediting Body', 'General Instrument', 'Area / Category',
+            'Overall Status', 'Approval State', 'Due Date'
         ];
 
         $headerRow = 3;
@@ -469,28 +497,26 @@ class FullReportExportService
         $sheet->getRowDimension($headerRow)->setRowHeight(24);
         $sheet->freezePane('A4');
 
-        $records = ComplianceRecord::with(['recommendationItems'])->latest('compliance_record_id')->get();
+        $records = ComplianceRecord::latest('compliance_record_id')->get();
         $rowsData = [];
         $statusList = [];
 
         foreach ($records as $c) {
-            $totalRecs = $c->recommendationItems->count();
-            $doneRecs = $c->recommendationItems->where('is_completed', true)->count();
-            $rateStr = $totalRecs > 0 ? round(($doneRecs / $totalRecs) * 100) . "% ({$doneRecs}/{$totalRecs})" : '0%';
+            $generalArea = $c->general_area ?: (GeneralInstrumentService::resolveForAreas($c->accrediting_body, $c->area) ?? '—');
 
             $rowsData[] = [
                 $c->compliance_record_id,
-                $c->title,
+                $c->recommendation ?? '—',
                 $c->school ?? 'General',
                 $c->responsible_unit ?? '—',
                 $c->contact_person ?? '—',
                 $c->contact_email ?? '—',
                 $c->priority ?? 'Medium',
                 $c->accrediting_body,
+                $generalArea,
                 ($c->category ?? '') . ' / ' . ($c->area ?? ''),
                 $c->status,
                 $c->approval_state ?? 'None',
-                $rateStr,
                 $c->due_date ? $c->due_date->format('Y-m-d') : '—'
             ];
             $statusList[] = $c->status;
@@ -504,73 +530,18 @@ class FullReportExportService
 
             foreach ($statusList as $idx => $st) {
                 $r = 4 + $idx;
-                $this->applyStatusBadgeStyle($sheet, "J{$r}", $st);
+                $this->applyStatusBadgeStyle($sheet, "K{$r}", $st);
             }
         }
 
         $this->setColumnWidths($sheet, [
-            'A' => 10, 'B' => 36, 'C' => 26, 'D' => 24, 'E' => 20, 'F' => 24,
-            'G' => 12, 'H' => 16, 'I' => 22, 'J' => 14, 'K' => 14, 'L' => 16, 'M' => 14
+            'A' => 14, 'B' => 45, 'C' => 26, 'D' => 24, 'E' => 20, 'F' => 24,
+            'G' => 12, 'H' => 16, 'I' => 30, 'J' => 24, 'K' => 16, 'L' => 14, 'M' => 14
         ]);
     }
 
     /**
-     * Build Tab 4: Recommendations Checklist Sheet
-     */
-    private function buildRecommendationsSheet(Worksheet $sheet): void
-    {
-        $sheet->setShowGridlines(true);
-
-        $this->createSheetTitleBanner($sheet, 'RECOMMENDATIONS CHECKLIST', 'Individual actionable items identified during survey visits, implementation proof, and verification.', 'A1:H1');
-
-        $headers = [
-            'Item ID', 'Task ID', 'Parent Compliance Task', 'Recommendation Description',
-            'Is Completed', 'Review Status', 'Evidence Link', 'Admin Remarks'
-        ];
-
-        $headerRow = 3;
-        $sheet->fromArray([$headers], null, "A{$headerRow}");
-        $this->applyTableHeaderStyle($sheet, "A{$headerRow}:H{$headerRow}");
-        $sheet->getRowDimension($headerRow)->setRowHeight(24);
-        $sheet->freezePane('A4');
-
-        $items = RecommendationItem::with(['complianceRecord'])->orderBy('recommendation_item_id')->get();
-        $rowsData = [];
-        $doneList = [];
-
-        foreach ($items as $it) {
-            $rowsData[] = [
-                $it->recommendation_item_id ?? $it->id,
-                $it->compliance_record_id,
-                $it->complianceRecord->title ?? '—',
-                $it->text,
-                $it->is_completed ? 'Yes (Completed)' : 'No (Pending)',
-                ucfirst(str_replace('_', ' ', $it->status ?? 'pending')),
-                $it->evidence_link ?? 'No Link Attached',
-                $it->admin_remarks ?? '—'
-            ];
-            $doneList[] = $it->is_completed;
-        }
-
-        if (!empty($rowsData)) {
-            $sheet->fromArray($rowsData, null, 'A4');
-            $lastRow = 3 + count($rowsData);
-            $this->applyBulkTableStyle($sheet, "A4:H{$lastRow}");
-            $sheet->setAutoFilter("A{$headerRow}:H{$lastRow}");
-
-            foreach ($doneList as $idx => $isDone) {
-                $r = 4 + $idx;
-                $this->applyStatusBadgeStyle($sheet, "E{$r}", $isDone ? 'Compliant' : 'Pending');
-            }
-        }
-
-        $this->setColumnWidths($sheet, [
-            'A' => 10, 'B' => 10, 'C' => 32, 'D' => 45, 'E' => 18, 'F' => 16, 'G' => 32, 'H' => 28
-        ]);
-    }
-
-    /**
-     * Build Tab 5: Target Matrix Submissions
+     * Build Tab 4: Target Matrix Submissions
      */
     private function buildTargetMatrixSheet(Worksheet $sheet): void
     {
@@ -579,7 +550,7 @@ class FullReportExportService
         $this->createSheetTitleBanner($sheet, 'TARGET MATRIX SUBMISSIONS', 'Unit-level assignment breakdown for compliance deliverables, evidence links, and approval states.', 'A1:I1');
 
         $headers = [
-            'Assignment ID', 'Task ID', 'Compliance Task Title', 'School / College',
+            'Assignment ID', 'Compliance ID', 'Recommendation', 'School / College',
             'Responsible Unit', 'Status', 'Approval State',
             'Evidence Link', 'Rejection Remarks'
         ];
@@ -601,7 +572,7 @@ class FullReportExportService
             $rowsData[] = [
                 $as->id,
                 $as->compliance_record_id,
-                $as->complianceRecord->title ?? '—',
+                Str::limit($as->complianceRecord->recommendation ?? '—', 80),
                 $school,
                 $unit,
                 $as->status,
@@ -910,7 +881,20 @@ class FullReportExportService
         $statusNorm = strtolower(trim($status ?? ''));
 
         if (
+            str_contains($statusNorm, 'expired') || 
+            str_contains($statusNorm, 'critical') || 
+            str_contains($statusNorm, 'high') || 
+            str_contains($statusNorm, 'not accomplished') || 
+            str_contains($statusNorm, 'non-compliant') || 
+            str_contains($statusNorm, 'rejected') || 
+            str_contains($statusNorm, 'urgent') || 
+            str_contains($statusNorm, 'unaccredited')
+        ) {
+            $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::COLOR_STATUS_DANGER_BG);
+            $style->getFont()->getColor()->setRGB(self::COLOR_STATUS_DANGER_FG);
+        } elseif (
             str_contains($statusNorm, 'active') || 
+            str_contains($statusNorm, 'accomplished') || 
             str_contains($statusNorm, 'compliant') || 
             str_contains($statusNorm, 'approved') || 
             str_contains($statusNorm, 'mitigated') || 
@@ -933,6 +917,7 @@ class FullReportExportService
         } elseif (
             str_contains($statusNorm, 'expiring') || 
             str_contains($statusNorm, 'lapsed') || 
+            str_contains($statusNorm, 'resolution and tracking') || 
             str_contains($statusNorm, 'pending') || 
             str_contains($statusNorm, 'under review') || 
             str_contains($statusNorm, 'in progress') || 
@@ -944,17 +929,6 @@ class FullReportExportService
         ) {
             $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::COLOR_STATUS_WARN_BG);
             $style->getFont()->getColor()->setRGB(self::COLOR_STATUS_WARN_FG);
-        } elseif (
-            str_contains($statusNorm, 'expired') || 
-            str_contains($statusNorm, 'critical') || 
-            str_contains($statusNorm, 'high') || 
-            str_contains($statusNorm, 'non-compliant') || 
-            str_contains($statusNorm, 'rejected') || 
-            str_contains($statusNorm, 'urgent') || 
-            str_contains($statusNorm, 'unaccredited')
-        ) {
-            $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::COLOR_STATUS_DANGER_BG);
-            $style->getFont()->getColor()->setRGB(self::COLOR_STATUS_DANGER_FG);
         } else {
             $style->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setRGB(self::COLOR_STATUS_NEUTRAL_BG);
             $style->getFont()->getColor()->setRGB(self::COLOR_STATUS_NEUTRAL_FG);

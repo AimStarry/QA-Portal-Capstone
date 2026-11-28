@@ -212,7 +212,7 @@
                                             <span class="font-bold text-hau-maroon font-mono">{{ $task->program?->program_code ?? ($task->school ?? 'General') }}</span>
                                             <span class="font-bold text-rose-600 bg-rose-50 px-1.5 py-0.5 rounded border border-rose-100">Past Due</span>
                                         </div>
-                                        <h5 class="text-xs font-bold text-gray-800 leading-tight truncate" title="{{ $task->title }}">{{ $task->title }}</h5>
+                                        <p class="text-xs font-bold text-gray-800 leading-tight truncate" title="{{ $task->recommendation }}">{{ $task->recommendation }}</p>
                                         <p class="text-[10px] text-gray-500 font-mono">Due: {{ $task->due_date ? $task->due_date->format('M d, Y') : 'N/A' }}</p>
                                     </div>
                                 @empty
@@ -387,7 +387,7 @@
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
 
-            <!-- Compliance Rate per Accrediting Body (Checklist-based) -->
+            <!-- Compliance Rate per Accrediting Body -->
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 lg:col-span-2">
                 <div class="flex items-center gap-2 mb-4">
                     <div class="p-1.5 bg-hau-maroon/10 rounded-lg">
@@ -395,7 +395,7 @@
                     </div>
                     <h3 class="text-sm font-bold text-gray-700 uppercase tracking-wider">Compliance Rates by Accrediting Body</h3>
                 </div>
-                <p class="text-[10px] text-gray-400 mb-4 -mt-2">Based on completed recommendation checklist items across all programs.</p>
+                <p class="text-[10px] text-gray-400 mb-4 -mt-2">Based on compliant recommendations across all programs.</p>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-6">
                     @forelse($bodyComplianceRates as $body => $rate)
                         <div class="flex items-center gap-4 bg-gray-50 p-4 rounded-xl border border-gray-150 hover:border-hau-gold/50 transition">
@@ -410,7 +410,7 @@
                             </div>
                             <div>
                                 <span class="text-xs font-black text-hau-maroon uppercase tracking-wider">{{ $body }}</span>
-                                <p class="text-xs text-gray-500 font-semibold mt-0.5">Checklist completion</p>
+                                <p class="text-xs text-gray-500 font-semibold mt-0.5">Compliance rate</p>
                             </div>
                         </div>
                     @empty
@@ -460,6 +460,51 @@
 
         </div>{{-- END 3-col admin grid --}}
 
+        <!-- General Instrument Overview (Provisional Cross-Body Umbrella Areas) -->
+        @if(isset($generalInstrumentStats) && $generalInstrumentStats->isNotEmpty())
+        <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 pb-3 border-b border-gray-100">
+                <div class="flex items-center gap-2.5">
+                    <div class="p-1.5 bg-indigo-50 text-indigo-700 rounded-lg border border-indigo-100">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2V6zM14 6a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2V6zM4 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2H6a2 2 0 01-2-2v-2zM14 16a2 2 0 012-2h2a2 2 0 012 2v2a2 2 0 01-2 2h-2a2 2 0 01-2-2v-2z"/></svg>
+                    </div>
+                    <div>
+                        <h3 class="text-sm font-bold text-gray-800 uppercase tracking-wider">General Instrument Overview (Cross-Body Domains)</h3>
+                        <p class="text-[11px] text-gray-400">Aggregated compliance stats grouping specific Areas, Criteria, Standard Areas &amp; Principles across all accrediting bodies.</p>
+                    </div>
+                </div>
+                <a href="{{ route('compliance.index') }}" class="text-xs font-bold text-hau-maroon hover:underline whitespace-nowrap shrink-0">Open in Tracker &rarr;</a>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                @foreach($generalInstrumentStats as $gi)
+                    <a href="{{ route('compliance.index') }}?general_area={{ urlencode($gi->domain) }}"
+                       class="block p-4 rounded-xl border border-gray-200 bg-gray-50/70 hover:bg-white hover:border-hau-maroon/40 hover:shadow-sm transition space-y-2.5">
+                        <div class="flex items-start justify-between gap-2">
+                            <span class="text-xs font-bold text-gray-900 leading-snug">{{ $gi->domain }}</span>
+                            <span class="text-xs font-mono font-black px-2 py-0.5 rounded-lg shrink-0 {{ $gi->total === 0 ? 'bg-gray-100 text-gray-500' : ($gi->rate >= 75 ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-hau-maroon/10 text-hau-maroon') }}">
+                                {{ $gi->rate }}%
+                            </span>
+                        </div>
+                        <div class="w-full bg-gray-200 h-1.5 rounded-full overflow-hidden">
+                            <div class="bg-hau-maroon h-full rounded-full transition-all duration-300" style="width: {{ $gi->rate }}%"></div>
+                        </div>
+                        <div class="flex items-center justify-between text-[11px] text-gray-500 gap-2">
+                            <span class="font-mono">{{ $gi->accomplished }}/{{ $gi->total }} Accomplished</span>
+                            <div class="flex items-center gap-1 flex-wrap justify-end">
+                                @forelse($gi->bodies as $bCode)
+                                    <span class="px-1.5 py-0.25 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-200">{{ $bCode }}</span>
+                                @empty
+                                    <span class="text-[10px] italic text-gray-400">No items yet</span>
+                                @endforelse
+                            </div>
+                        </div>
+                    </a>
+                @endforeach
+            </div>
+        </div>
+        @endif
+
         <!-- Pending Compliance Approvals Queue -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 overflow-hidden">
             <div class="bg-hau-maroon-dark px-6 py-4 text-white flex items-center justify-between border-b-2 border-hau-gold">
@@ -481,8 +526,6 @@
                          onclick="openApprovalDetailModal(this)"
                          data-id="{{ $pending->id }}"
                          data-program-code="{{ $pending->program->program_code ?? ($pending->school ?? 'General') }}"
-                         data-title="{{ $pending->title }}"
-                         data-description="{{ $pending->description }}"
                          data-responsible-unit="{{ $pending->responsible_unit }}"
                          data-contact-person="{{ $pending->contact_person }}"
                          data-contact-email="{{ $pending->contact_email }}"
@@ -498,10 +541,7 @@
                          data-visit-date="{{ $pending->visit_date ? $pending->visit_date->format('M d, Y') : '—' }}"
                          data-submitted-at="{{ $pending->updated_at->format('M d, Y h:i A') }}"
                          data-approve-url="{{ route('compliance.approve', $pending->id) }}"
-                         data-reject-url="/compliance/{{ $pending->id }}/reject"
-                         data-recommendations="{{ $pending->recommendationItems->pluck('text')->toJson() }}"
-                         data-recommendations-completed="{{ $pending->recommendationItems->where('is_completed', true)->count() }}"
-                         data-recommendations-total="{{ $pending->recommendationItems->count() }}">
+                         data-reject-url="/compliance/{{ $pending->id }}/reject">
 
                         <!-- Left: compact summary -->
                         <div class="flex items-start gap-4 min-w-0">
@@ -519,19 +559,11 @@
                                     @endif
                                     <span class="text-xs text-gray-400">by: <strong class="text-gray-600">{{ $pending->responsible_unit }}</strong></span>
                                 </div>
-                                <h4 class="font-bold text-gray-900 text-sm leading-snug">{{ $pending->title }}</h4>
-                                @if($pending->recommendationItems->count() > 0)
-                                    <div class="flex items-center gap-2">
-                                        <div class="flex items-center gap-1.5 text-xs text-hau-maroon/80 font-medium">
-                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
-                                            {{ $pending->recommendationItems->where('is_completed', true)->count() }}/{{ $pending->recommendationItems->count() }} recommendations completed
-                                        </div>
-                                    </div>
-                                @endif
+                                <p class="font-bold text-gray-900 text-sm leading-snug">{{ $pending->recommendation }}</p>
                                 <div class="flex items-center gap-2 text-[10px] text-gray-400 font-semibold pt-0.5">
                                     <span class="bg-gray-100 px-1.5 py-0.5 rounded">{{ $pending->status }}</span>
                                     <svg class="w-3 h-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                                    <span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100 font-bold">Compliant</span>
+                                    <span class="bg-emerald-50 text-emerald-700 px-1.5 py-0.5 rounded border border-emerald-100 font-bold">Accomplished</span>
                                     <span class="text-gray-300">&bull;</span>
                                     <span>Submitted {{ $pending->updated_at->diffForHumans() }}</span>
                                 </div>
@@ -551,7 +583,7 @@
                                     Approve
                                 </button>
                             </form>
-                            <button onclick="openRejectModal('{{ $pending->id }}', '{{ $pending->title }}')" class="inline-flex items-center px-4 py-2 border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-bold rounded-lg transition">
+                            <button onclick="openRejectModal('{{ $pending->id }}')" class="inline-flex items-center px-4 py-2 border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-bold rounded-lg transition">
                                 <svg class="w-3.5 h-3.5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
                                 Reject
                             </button>
@@ -587,7 +619,7 @@
                                     <span class="text-xs font-bold text-hau-maroon bg-hau-maroon/5 px-2 py-0.5 rounded font-mono">{{ $task->program->program_code ?? ($task->school ?? 'General') }}</span>
                                     <span class="text-[10px] font-black text-rose-600 bg-rose-50 px-1.5 py-0.25 rounded border border-rose-100">Past Due</span>
                                 </div>
-                                <h4 class="text-sm font-bold text-gray-900 leading-snug">{{ $task->title }}</h4>
+                                <p class="text-sm font-bold text-gray-900 leading-snug">{{ $task->recommendation }}</p>
                                 <p class="text-xs text-gray-500 font-mono mt-1">Deadline: {{ $task->due_date ? $task->due_date->format('M d, Y') : 'N/A' }}</p>
                             </div>
                             <div class="pt-3 border-t border-gray-100 flex justify-end">
@@ -604,20 +636,20 @@
 
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 hover:shadow-md transition">
-                <p class="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Checklists Assigned</p>
+                <p class="text-xs font-bold text-gray-400 uppercase tracking-wider">Total Recommendations Assigned</p>
                 <p class="text-2xl font-black text-gray-900 mt-1 font-mono">{{ $unitTotalTasks }}</p>
             </div>
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-amber-400 hover:shadow-md transition">
-                <p class="text-xs font-bold text-amber-600 uppercase tracking-wider">Pending Action</p>
+                <p class="text-xs font-bold text-amber-600 uppercase tracking-wider">Resolution &amp; Tracking</p>
                 <p class="text-2xl font-black text-amber-600 mt-1 font-mono">{{ $unitPendingCount }}</p>
                 <p class="text-[10px] text-gray-400 font-medium mt-1">Tasks requiring your attention</p>
             </div>
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-hau-gold hover:shadow-md transition">
-                <p class="text-xs font-bold text-hau-maroon uppercase tracking-wider">Awaiting Approval</p>
+                <p class="text-xs font-bold text-hau-maroon uppercase tracking-wider">Pending Approval</p>
                 <p class="text-2xl font-black text-gray-900 mt-1 font-mono text-hau-maroon-dark">{{ $unitPendingApprovalsCount }}</p>
             </div>
             <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-5 border-l-4 border-l-emerald-500 hover:shadow-md transition">
-                <p class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Completed / Compliant</p>
+                <p class="text-xs font-bold text-emerald-600 uppercase tracking-wider">Accomplished</p>
                 <p class="text-2xl font-black text-gray-900 mt-1 font-mono text-emerald-600">{{ $unitCompliantCount }}</p>
             </div>
         </div>
@@ -652,7 +684,7 @@
                         <thead class="bg-gray-50">
                             <tr>
                                 <th class="px-5 py-3 text-left font-bold text-gray-500 uppercase tracking-wider">Program</th>
-                                <th class="px-5 py-3 text-left font-bold text-gray-500 uppercase tracking-wider">Task Title</th>
+                                <th class="px-5 py-3 text-left font-bold text-gray-500 uppercase tracking-wider">Recommendation</th>
                                 <th class="px-5 py-3 text-left font-bold text-gray-500 uppercase tracking-wider">Accreditor</th>
                                 <th class="px-5 py-3 text-left font-bold text-gray-500 uppercase tracking-wider">Responsible Unit</th>
                                 <th class="px-5 py-3 text-left font-bold text-gray-500 uppercase tracking-wider">Status</th>
@@ -671,8 +703,6 @@
                                         id: '{{ $task->compliance_record_id }}',
                                         program: '{{ addslashes($task->program->program_code ?? '—') }}',
                                         programName: '{{ addslashes($task->program->program_name ?? '') }}',
-                                        title: '{{ addslashes($task->title) }}',
-                                        description: '{{ addslashes($task->description ?? '') }}',
                                         accreditor: '{{ addslashes($task->accrediting_body ?? '—') }}',
                                         category: '{{ addslashes($task->category ?? '') }}',
                                         area: '{{ addslashes($task->area ?? '') }}',
@@ -691,8 +721,8 @@
                                     <td class="px-5 py-3">
                                         <span class="font-bold text-hau-maroon font-mono">{{ $task->program->program_code ?? '—' }}</span>
                                     </td>
-                                    <td class="px-5 py-3 font-semibold text-gray-900 max-w-[220px]">
-                                        <span class="line-clamp-2" title="{{ $task->title }}">{{ $task->title }}</span>
+                                    <td class="px-5 py-3 font-semibold text-gray-900 max-w-[240px]">
+                                        <span class="line-clamp-2" title="{{ $task->recommendation }}">{{ $task->recommendation }}</span>
                                         @if($task->category)
                                             <span class="text-[10px] text-gray-400 font-normal block">{{ $task->category }}{{ $task->area ? ' · ' . $task->area : '' }}</span>
                                         @endif
@@ -708,7 +738,7 @@
                                         {{ $task->responsible_unit ?: '—' }}
                                     </td>
                                     <td class="px-5 py-3">
-                                        <span class="inline-flex px-2 py-0.5 rounded font-bold text-[10px] {{ $task->status === 'Non-Compliant' ? 'bg-rose-50 text-rose-700 border border-rose-100' : 'bg-amber-50 text-amber-700 border border-amber-100' }}">
+                                        <span class="inline-flex px-2 py-0.5 rounded font-bold text-[10px] {{ $task->status === 'Not Accomplished' ? 'bg-rose-50 text-rose-700 border border-rose-100' : 'bg-amber-50 text-amber-700 border border-amber-100' }}">
                                             {{ $task->status }}
                                         </span>
                                     </td>
@@ -768,8 +798,8 @@
                             </svg>
                         </div>
                         <div class="min-w-0">
-                            <p class="text-[10px] font-bold text-white/80 uppercase tracking-wider" style="color: rgba(255, 255, 255, 0.85);">Compliance Item Details</p>
-                            <h2 id="cdm-title" class="text-base font-bold text-white leading-tight truncate mt-0.5" style="color: #ffffff;">—</h2>
+                            <p class="text-[10px] font-bold text-white/80 uppercase tracking-wider" style="color: rgba(255, 255, 255, 0.85);">Compliance Recommendation Details</p>
+                            <h2 id="cdm-title" class="text-base font-bold text-white leading-tight truncate mt-0.5" style="color: #ffffff;">Recommendation</h2>
                         </div>
                     </div>
                     <button onclick="closeComplianceDetailModal()" class="modal-close-btn p-2 text-white hover:bg-white/20 rounded-xl transition cursor-pointer shrink-0" style="color: #ffffff;" aria-label="Close modal">
@@ -825,11 +855,6 @@
                             <p id="cdm-email" class="text-sm text-gray-700 font-mono text-xs">—</p>
                         </div>
                     </div>
-                    <!-- Description -->
-                    <div id="cdm-desc-row" class="hidden">
-                        <p class="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">Description</p>
-                        <p id="cdm-description" class="text-sm text-gray-700 leading-relaxed bg-gray-50 border border-gray-200/60 rounded-xl p-3.5">—</p>
-                    </div>
                     <!-- Recommendation -->
                     <div id="cdm-rec-row" class="hidden">
                         <p class="text-[10px] font-bold text-hau-maroon uppercase tracking-wider mb-1">Recommendation / Requirement</p>
@@ -868,13 +893,13 @@
                         <div class="bg-white rounded-xl p-4 border border-rose-200/60 shadow-xs flex flex-col sm:flex-row justify-between sm:items-center gap-4">
                             <div class="space-y-1">
                                 <div class="flex items-center gap-2">
-                                    <span class="text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded font-mono">{{ $task->program->program_code }}</span>
-                                    <h4 class="text-sm font-bold text-gray-900">{{ $task->title }}</h4>
+                                    <span class="text-xs font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded font-mono">{{ $task->program?->program_code ?? ($task->school ?? 'General') }}</span>
+                                    <p class="text-sm font-bold text-gray-900">{{ $task->recommendation }}</p>
                                 </div>
                                 <p class="text-xs text-rose-700 font-semibold mt-1">Rejection Reason: <span class="italic text-gray-700 font-medium">"{{ $task->rejection_reason }}"</span></p>
                             </div>
                             <div class="flex-shrink-0">
-                                <a href="{{ route('compliance.index') }}?search={{ $task->program->program_code }}" class="inline-flex px-3.5 py-1.5 bg-hau-maroon hover:bg-hau-maroon-light text-white font-bold text-xs rounded-lg transition shadow-xs">
+                                <a href="{{ route('compliance.index') }}?search={{ $task->program?->program_code ?? '' }}" class="inline-flex px-3.5 py-1.5 bg-hau-maroon hover:bg-hau-maroon-light text-white font-bold text-xs rounded-lg transition shadow-xs">
                                     Revise & Resubmit
                                 </a>
                             </div>
@@ -892,7 +917,7 @@
                     <thead class="bg-gray-50">
                         <tr>
                             <th class="px-4 py-3 text-left font-bold text-gray-500 uppercase">Program</th>
-                            <th class="px-4 py-3 text-left font-bold text-gray-500 uppercase">Task Title</th>
+                            <th class="px-4 py-3 text-left font-bold text-gray-500 uppercase">Recommendation</th>
                             <th class="px-4 py-3 text-left font-bold text-gray-500 uppercase">Target Status</th>
                             <th class="px-4 py-3 text-left font-bold text-gray-500 uppercase">Proposed Link</th>
                             <th class="px-4 py-3 text-left font-bold text-gray-500 uppercase">Submission Date</th>
@@ -901,8 +926,8 @@
                     <tbody class="divide-y divide-gray-200">
                         @forelse($awaitingTasks as $at)
                             <tr class="hover:bg-hau-maroon/3 transition">
-                                <td class="px-4 py-3 font-bold text-hau-maroon">{{ $at->program->program_code }}</td>
-                                <td class="px-4 py-3 font-semibold text-gray-900">{{ $at->title }}</td>
+                                <td class="px-4 py-3 font-bold text-hau-maroon">{{ $at->program?->program_code ?? ($at->school ?? 'General') }}</td>
+                                <td class="px-4 py-3 font-semibold text-gray-900 max-w-sm truncate" title="{{ $at->recommendation }}">{{ $at->recommendation }}</td>
                                 <td class="px-4 py-3">
                                     <span class="inline-flex px-2 py-0.5 rounded font-bold bg-emerald-50 text-emerald-700 border border-emerald-100">{{ $at->pending_status }}</span>
                                 </td>
@@ -958,31 +983,33 @@
             </div>
         </div>
 
-        <!-- Checked Off Checklist Queue -->
+        <!-- Recently Complied Recommendations -->
         <div class="bg-white rounded-2xl shadow-sm border border-gray-200 p-6 space-y-4 flex flex-col h-full">
             <div class="flex items-center gap-2 border-b border-gray-100 pb-3 justify-between">
                 <h3 class="font-bold text-sm text-gray-900 uppercase tracking-wider flex items-center gap-2">
                     <div class="p-1.5 bg-emerald-50 text-emerald-700 rounded-lg">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"></path></svg>
                     </div>
-                    Checked Off Recommendation(s) Notifications
+                    Recently Complied Recommendations
                 </h3>
-                <span class="text-xs text-gray-500 font-semibold font-mono">{{ $recentlyCompletedRecommendations->count() }} Checked Off</span>
+                <span class="text-xs text-gray-500 font-semibold font-mono">{{ $recentlyCompletedRecommendations->count() }} Accomplished</span>
             </div>
             <div class="flex-1 overflow-y-auto min-h-0 divide-y divide-gray-100 pr-1">
                 @forelse($recentlyCompletedRecommendations as $item)
                     <div class="py-2.5 flex items-start justify-between gap-3 text-xs">
                         <div class="space-y-0.5 min-w-0">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="px-1.5 py-0.25 rounded font-mono text-[9px] font-bold bg-hau-maroon/5 text-hau-maroon">{{ $item->complianceRecord->program->program_code ?? 'N/A' }}</span>
-                                <span class="text-[10px] text-gray-400 font-medium truncate max-w-[150px]">{{ $item->complianceRecord->title ?? 'N/A' }}</span>
+                                <span class="px-1.5 py-0.25 rounded font-mono text-[9px] font-bold bg-hau-maroon/5 text-hau-maroon">{{ $item->program->program_code ?? ($item->school ?? 'General') }}</span>
+                                @if($item->accrediting_body)
+                                    <span class="text-[10px] text-gray-400 font-medium">{{ $item->accrediting_body }}</span>
+                                @endif
                             </div>
-                            <p class="text-gray-700 font-semibold truncate max-w-[280px]" title="{{ $item->text }}">{{ $item->text }}</p>
+                            <p class="text-gray-700 font-semibold truncate max-w-[280px]" title="{{ $item->recommendation }}">{{ $item->recommendation }}</p>
                         </div>
-                        <span class="text-[9px] text-gray-400 shrink-0 font-mono text-right leading-relaxed">{{ $item->completed_at ? $item->completed_at->format('M d h:i A') : $item->updated_at->format('M d h:i A') }}</span>
+                        <span class="text-[9px] text-gray-400 shrink-0 font-mono text-right leading-relaxed">{{ $item->updated_at->format('M d h:i A') }}</span>
                     </div>
                 @empty
-                    <div class="py-6 text-center text-gray-400 italic">No recommendations checked off yet.</div>
+                    <div class="py-6 text-center text-gray-400 italic">No recommendations marked accomplished yet.</div>
                 @endforelse
             </div>
         </div>
@@ -1121,7 +1148,7 @@
                         <span id="adm-program-code" class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold font-mono bg-white/15 text-white" style="color: #ffffff;"></span>
                         <span id="adm-body" class="inline-flex px-2 py-0.5 rounded text-[11px] font-bold bg-white/20 text-white" style="color: #ffffff;"></span>
                     </div>
-                    <h3 id="adm-title" class="text-base font-bold text-white leading-snug truncate" style="color: #ffffff;"></h3>
+                    <h3 id="adm-title" class="text-base font-bold text-white leading-snug truncate" style="color: #ffffff;">Approval Review</h3>
                 </div>
             </div>
             <button onclick="closeApprovalDetailModal()" class="modal-close-btn p-2 text-white hover:bg-white/20 rounded-xl transition cursor-pointer shrink-0" style="color: #ffffff;" aria-label="Close modal">
@@ -1132,37 +1159,12 @@
         <!-- Body -->
         <div class="p-6 space-y-5 max-h-[70vh] overflow-y-auto flex-1">
 
-            <!-- Workflow Banner -->
-            <div class="flex items-center gap-2 bg-hau-maroon/5 border border-hau-maroon/15 rounded-xl px-4 py-3">
-                <div class="flex items-center gap-1.5 text-xs font-bold text-hau-maroon-dark flex-wrap">
-                    <span class="bg-gray-200 text-gray-700 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>
-                        Recommendation
-                    </span>
-                    <svg class="w-3.5 h-3.5 text-hau-maroon/40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                    <span class="bg-hau-gold/20 text-hau-maroon-dark px-2 py-0.5 rounded-lg flex items-center gap-1">
-                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"></path></svg>
-                        Action Plan
-                    </span>
-                    <svg class="w-3.5 h-3.5 text-hau-maroon/40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                    <span class="bg-hau-maroon text-white px-2 py-0.5 rounded-lg ring-2 ring-hau-gold/40 flex items-center gap-1">
-                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"></path></svg>
-                        Admin Reviews
-                    </span>
-                    <svg class="w-3.5 h-3.5 text-hau-maroon/40" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                    <span class="bg-gray-200 text-gray-500 px-2 py-0.5 rounded-lg flex items-center gap-1">
-                        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                        Compliant
-                    </span>
-                </div>
-            </div>
-
             <!-- Status Transition -->
             <div class="flex items-center gap-3 text-sm">
                 <span class="text-gray-500 font-semibold text-xs">Status Transition:</span>
                 <span id="adm-current-status" class="font-bold text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-lg border border-gray-200 text-xs"></span>
                 <svg class="w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"></path></svg>
-                <span class="font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200 text-xs">Compliant</span>
+                <span class="font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg border border-emerald-200 text-xs">Accomplished</span>
                 <span class="text-[10px] text-gray-400 italic">(auto on approval)</span>
             </div>
 
@@ -1208,12 +1210,6 @@
                 </div>
             </div>
 
-            <!-- Description -->
-            <div>
-                <span class="text-[10px] font-bold text-gray-400 uppercase tracking-wider block mb-1">Task Description</span>
-                <p id="adm-description" class="text-xs text-gray-600 leading-relaxed whitespace-pre-line bg-gray-50 p-3 rounded-xl border border-gray-200/60"></p>
-            </div>
-
             <!-- Submitted Action Plan -->
             <div class="bg-hau-gold/10 border border-hau-gold/30 rounded-xl p-4">
                 <span class="text-[10px] font-bold text-amber-900 uppercase tracking-wider block mb-2 flex items-center gap-1.5">
@@ -1247,7 +1243,7 @@
                     @csrf
                     <button type="submit" class="inline-flex items-center gap-2 px-5 py-2.5 bg-hau-maroon hover:bg-hau-maroon-dark text-white text-xs font-bold rounded-xl shadow-sm transition">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
-                        Approve & Mark Compliant
+                        Approve &amp; Mark Accomplished
                     </button>
                 </form>
             </div>
@@ -1375,8 +1371,6 @@
     function openApprovalDetailModal(row) {
         const id            = row.getAttribute('data-id');
         const programCode   = row.getAttribute('data-program-code');
-        const title         = row.getAttribute('data-title');
-        const description   = row.getAttribute('data-description') || 'No description provided.';
         const respUnit      = row.getAttribute('data-responsible-unit') || 'Unassigned';
         const contactPerson = row.getAttribute('data-contact-person') || 'None';
         const contactEmail = row.getAttribute('data-contact-email') || '';
@@ -1385,7 +1379,7 @@
         const recommendation = row.getAttribute('data-recommendation') || 'No recommendation statement recorded.';
         const category      = row.getAttribute('data-category') || '—';
         const area          = row.getAttribute('data-area') || '—';
-        const currentStatus = row.getAttribute('data-current-status') || 'Pending';
+        const currentStatus = row.getAttribute('data-current-status') || 'Resolution and Tracking';
         const actionPlan    = row.getAttribute('data-action-plan') || 'No action plan submitted.';
         const pendingLink   = row.getAttribute('data-pending-link') || '';
         const dueDate       = row.getAttribute('data-due-date') || 'No deadline';
@@ -1393,34 +1387,15 @@
         const submittedAt   = row.getAttribute('data-submitted-at') || '—';
         const approveUrl    = row.getAttribute('data-approve-url');
 
-        // Parse recommendations JSON for checklist display
-        let recommendations = [];
-        try { recommendations = JSON.parse(row.getAttribute('data-recommendations') || '[]'); } catch(e) {}
-
-        // Store for reject button usage
-        window._admCurrentId    = id;
-        window._admCurrentTitle = title;
+        window._admCurrentId = id;
 
         // Populate modal fields
         document.getElementById('adm-program-code').innerText   = programCode;
         document.getElementById('adm-body').innerText           = body;
-        document.getElementById('adm-title').innerText          = title;
+        document.getElementById('adm-title').innerText          = recommendation;
         document.getElementById('adm-current-status').innerText = currentStatus;
 
-        // Build recommendation checklist display
-        const recoContainer = document.getElementById('adm-recommendation');
-        if (recommendations.length > 0) {
-            let html = '<ul class="space-y-2">';
-            recommendations.forEach(function(text) {
-                html += '<li class="flex items-start gap-2 text-sm text-gray-700">' +
-                    '<svg class="w-4 h-4 text-hau-maroon mt-0.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"></path></svg>' +
-                    '<span>' + text + '</span></li>';
-            });
-            html += '</ul>';
-            recoContainer.innerHTML = html;
-        } else {
-            recoContainer.innerText = recommendation;
-        }
+        document.getElementById('adm-recommendation').innerText = recommendation;
 
         document.getElementById('adm-area-cat').innerText       = [area, category].filter(Boolean).join(' \u2022 ') || '—';
         document.getElementById('adm-school').innerText         = school;
@@ -1434,7 +1409,6 @@
         document.getElementById('adm-submitted-at').innerText   = submittedAt;
         document.getElementById('adm-due-date').innerText       = dueDate;
         document.getElementById('adm-visit-date').innerText     = visitDate;
-        document.getElementById('adm-description').innerText    = description;
         document.getElementById('adm-action-plan').innerText    = actionPlan;
 
         // Evidence link
@@ -1493,8 +1467,8 @@
 
     // ── Compliance Item Detail Modal ──────────────────────────────────────────
     function openComplianceDetailModal(item) {
-        // Title
-        document.getElementById('cdm-title').textContent = item.title || '—';
+        // Recommendation heading
+        document.getElementById('cdm-title').textContent = item.recommendation || 'Compliance Recommendation';
 
         // Status banner
         const banner = document.getElementById('cdm-status-banner');
@@ -1504,7 +1478,7 @@
         } else if (item.isDueSoon) {
             bannerHtml = `<span class="inline-flex items-center gap-1.5 px-3 py-1 bg-amber-100 text-amber-700 text-xs font-bold rounded-full border border-amber-200">⚠ DUE SOON</span>`;
         }
-        const statusClass = item.status === 'Non-Compliant'
+        const statusClass = item.status === 'Not Accomplished'
             ? 'inline-flex px-2 py-0.5 rounded font-bold text-xs bg-rose-50 text-rose-700 border border-rose-100'
             : 'inline-flex px-2 py-0.5 rounded font-bold text-xs bg-amber-50 text-amber-700 border border-amber-100';
         bannerHtml += `<span class="${statusClass}">${item.status}</span>`;
@@ -1534,15 +1508,6 @@
             contactRow.classList.remove('hidden');
         } else {
             contactRow.classList.add('hidden');
-        }
-
-        // Description
-        const descRow = document.getElementById('cdm-desc-row');
-        if (item.description) {
-            document.getElementById('cdm-description').textContent = item.description;
-            descRow.classList.remove('hidden');
-        } else {
-            descRow.classList.add('hidden');
         }
 
         // Recommendation

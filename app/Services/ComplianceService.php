@@ -3,10 +3,7 @@
 namespace App\Services;
 
 use App\Models\ComplianceRecord;
-use App\Models\ComplianceAssignment;
-use App\Models\RecommendationItem;
 use App\Models\ResponsibleUnit;
-use App\Models\Program;
 use App\Models\User;
 use Illuminate\Validation\Rule;
 
@@ -15,18 +12,16 @@ class ComplianceService
     /**
      * Returns the shared validation rules used in both store() and update().
      */
-    public function validationRules(): array
+    public function validationRules(bool $isUpdate = false): array
     {
-        return [
+        $rules = [
             'program_id'             => 'nullable|exists:programs,program_id',
             'program_ids'            => 'nullable|array',
             'program_ids.*'          => 'nullable',
             'responsible_unit_id'    => 'nullable|exists:responsible_units,responsible_unit_id',
             'responsible_unit_ids'   => 'nullable|array',
             'responsible_unit_ids.*' => 'nullable',
-            'title'                  => 'required|string|max:255',
-            'description'            => 'nullable|string',
-            'status'                 => ['required', Rule::in(['Compliant', 'Non-Compliant', 'Pending'])],
+            'status'                 => ['required', Rule::in(['Resolution and Tracking', 'Pending Approval', 'Accomplished', 'Not Accomplished'])],
             'priority'               => ['nullable', Rule::in(['Critical', 'High', 'Medium', 'Low'])],
             'due_date'               => 'nullable|date',
             'responsible_unit'       => 'nullable|string|max:255',
@@ -37,16 +32,24 @@ class ComplianceService
             'school'                 => 'nullable|string|max:255',
             'schools'                => 'nullable|array',
             'schools.*'              => 'nullable|string|max:255',
-            'recommendation'         => 'nullable|string',
-            'recommendations'        => 'required|array|min:1',
-            'recommendations.*'      => 'required|string|max:1000',
             'categories'             => 'required|array|min:1',
             'categories.*'           => 'required|string|max:255',
             'areas'                  => 'required|array|min:1',
             'areas.*'                => 'required|string|max:255',
+            'general_area'           => 'nullable|string|max:255',
             'action_plan'            => 'nullable|string',
             'visit_date'             => 'nullable|date',
         ];
+
+        if ($isUpdate) {
+            $rules['recommendation'] = 'required|string|max:2000';
+        } else {
+            $rules['recommendation']    = 'required_without:recommendations|nullable|string|max:2000';
+            $rules['recommendations']   = 'required_without:recommendation|nullable|array|min:1';
+            $rules['recommendations.*'] = 'required|string|max:2000';
+        }
+
+        return $rules;
     }
 
     /**
@@ -102,14 +105,67 @@ class ComplianceService
         }
 
         $validated['category'] = implode(', ', array_map('trim', $validated['categories']));
-        $validated['area']     = implode(', ', array_map('trim', $validated['areas']));
+        $validated['area']     = implode('; ', array_map('trim', $validated['areas']));
+
+        $manualGeneralArea = isset($validated['general_area']) ? trim((string) $validated['general_area']) : '';
+        $validated['general_area'] = $manualGeneralArea !== ''
+            ? $manualGeneralArea
+            : GeneralInstrumentService::resolveForAreas($validated['accrediting_body'] ?? null, $validated['areas']);
+
         unset($validated['categories'], $validated['areas']);
 
-        $recommendations             = $validated['recommendations'];
-        $validated['recommendation'] = implode('; ', $recommendations);
+        $recommendations = [];
+        if (!empty($validated['recommendations']) && is_array($validated['recommendations'])) {
+            $recommendations = array_values(array_filter(array_map('trim', $validated['recommendations'])));
+        } elseif (!empty($validated['recommendation'])) {
+            $recommendations = [trim((string) $validated['recommendation'])];
+        }
         unset($validated['recommendations']);
 
+        $validated['recommendation'] = $recommendations[0] ?? '';
+
         return [$validated, $programIds, $unitIds, $isAllUnits, $recommendations];
+    }
+
+    /**
+     * Create one separate ComplianceRecord per recommendation string, syncing assignments and risks.
+     *
+     * @return ComplianceRecord[]
+     */
+    public function createSeparateRecords(
+        array $basePayload,
+        array $programIds,
+        array $unitIds,
+        bool $isAllUnits,
+        array $recommendations
+    ): array {
+        if (empty($basePayload['contact_person'])) {
+            $assignedUser = $this->resolveContactUser($basePayload);
+            if ($assignedUser) {
+                $emailDomain = config('institution.email_domain', 'hau.edu.ph');
+                $basePayload['contact_person'] = $assignedUser->name;
+                $basePayload['contact_email']  = $assignedUser->email ?? ($assignedUser->username . '@' . $emailDomain);
+            }
+        }
+
+        $created = [];
+        foreach ($recommendations as $recText) {
+            $recText = trim((string) $recText);
+            if ($recText === '') {
+                continue;
+            }
+
+            $payload                   = $basePayload;
+            $payload['recommendation'] = $recText;
+
+            $compliance = ComplianceRecord::create($payload);
+            $this->syncAssignments($compliance, $programIds, $unitIds, $isAllUnits, $payload, true);
+            RiskAutoLogService::syncFromCompliance($compliance);
+
+            $created[] = $compliance;
+        }
+
+        return $created;
     }
 
     /**
@@ -127,7 +183,6 @@ class ComplianceService
         $approvalState = $validated['approval_state'] ?? 'None';
         $docLink       = ($approvalState !== 'Pending Approval') ? ($validated['document_link'] ?? null) : null;
         $pendingDoc    = ($approvalState === 'Pending Approval') ? ($validated['document_link'] ?? null) : null;
-        $workflowStage = $validated['workflow_stage'] ?? 'recommendation_created';
 
         $schoolsList = [];
         if (!empty($validated['school']) && $validated['school'] !== 'General') {
@@ -201,8 +256,7 @@ class ComplianceService
                     'status'                => $status,
                     'approval_state'        => $approvalState,
                     'document_link'         => $docLink,
-                    'pending_document_link'  => $pendingDoc,
-                    'workflow_stage'        => $workflowStage,
+                    'pending_document_link' => $pendingDoc,
                 ]);
             }
         } else {
@@ -228,7 +282,6 @@ class ComplianceService
                         'status'                => $status,
                         'approval_state'        => 'None',
                         'document_link'         => $validated['document_link'] ?? null,
-                        'workflow_stage'        => $workflowStage,
                     ]);
                     $keptAssignmentIds[] = $newAss->id;
                 }
@@ -236,46 +289,6 @@ class ComplianceService
 
             // Remove assignments no longer present in target pairs
             $compliance->assignments()->whereNotIn('id', $keptAssignmentIds)->delete();
-        }
-    }
-
-    /**
-     * Smart-sync recommendation items by text.
-     */
-    public function syncRecommendationItems(ComplianceRecord $compliance, array $texts): void
-    {
-        $texts = array_values(array_filter(array_map('trim', $texts)));
-
-        $existing = $compliance->recommendationItems()->get()->keyBy('text');
-        $incoming = collect($texts);
-
-        $toDelete = $existing->keys()->diff($incoming);
-        if ($toDelete->isNotEmpty()) {
-            $compliance->recommendationItems()->whereIn('text', $toDelete->toArray())->delete();
-        }
-
-        $toCreate = $incoming->diff($existing->keys());
-        foreach ($toCreate as $text) {
-            $compliance->recommendationItems()->create([
-                'text'         => $text,
-                'is_completed' => false,
-            ]);
-        }
-    }
-
-    /**
-     * Create all recommendation items fresh.
-     */
-    public function createRecommendationItems(ComplianceRecord $compliance, array $texts): void
-    {
-        foreach ($texts as $text) {
-            $text = trim($text);
-            if (!empty($text)) {
-                $compliance->recommendationItems()->create([
-                    'text'         => $text,
-                    'is_completed' => false,
-                ]);
-            }
         }
     }
 

@@ -55,11 +55,10 @@ class AccreditabilityPipelineTest extends TestCase
     {
         $this->assertTrue($this->program->is_accreditable);
 
-        // Create a deficient compliance record (status: Pending)
+        // Create a deficient compliance record (status: Resolution and Tracking)
         $this->actingAs($this->admin)->post('/compliance', [
             'program_id' => $this->program->program_id,
-            'title' => 'Sample Deficient Record',
-            'status' => 'Pending',
+            'status' => 'Resolution and Tracking',
             'accrediting_body' => 'PAASCU',
             'school' => 'School of Computing',
             'responsible_unit' => 'Quality Assurance Office',

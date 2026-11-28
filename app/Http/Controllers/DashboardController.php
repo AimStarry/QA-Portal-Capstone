@@ -5,8 +5,8 @@ namespace App\Http\Controllers;
 use App\Models\Program;
 use App\Models\Accreditation;
 use App\Models\ComplianceRecord;
-use App\Models\RecommendationItem;
 use App\Models\RiskItem;
+use App\Services\GeneralInstrumentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 
@@ -89,21 +89,18 @@ class DashboardController extends Controller
         }
 
         $localBodies = Accreditation::where('type', 'Local')->distinct()->pluck('accrediting_body')->toArray();
-        $localRecordIds = (clone $baseRecordsQuery)->whereIn('accrediting_body', $localBodies)->pluck('compliance_record_id');
-        $localTotalItems = RecommendationItem::whereIn('compliance_record_id', $localRecordIds)->count();
-        $localCompleted = RecommendationItem::whereIn('compliance_record_id', $localRecordIds)->where('is_completed', true)->count();
+        $localTotalItems = (clone $baseRecordsQuery)->whereIn('accrediting_body', $localBodies)->count();
+        $localCompleted = (clone $baseRecordsQuery)->whereIn('accrediting_body', $localBodies)->where('status', 'Accomplished')->count();
         $localPercentage = $localTotalItems > 0 ? round(($localCompleted / $localTotalItems) * 100) : 0;
 
         $intlBodies = Accreditation::where('type', 'International')->distinct()->pluck('accrediting_body')->toArray();
-        $intlRecordIds = (clone $baseRecordsQuery)->whereIn('accrediting_body', $intlBodies)->pluck('compliance_record_id');
-        $intlTotalItems = RecommendationItem::whereIn('compliance_record_id', $intlRecordIds)->count();
-        $intlCompleted = RecommendationItem::whereIn('compliance_record_id', $intlRecordIds)->where('is_completed', true)->count();
+        $intlTotalItems = (clone $baseRecordsQuery)->whereIn('accrediting_body', $intlBodies)->count();
+        $intlCompleted = (clone $baseRecordsQuery)->whereIn('accrediting_body', $intlBodies)->where('status', 'Accomplished')->count();
         $intlPercentage = $intlTotalItems > 0 ? round(($intlCompleted / $intlTotalItems) * 100) : 0;
 
         $regBodies = Accreditation::where('type', 'Regulatory')->distinct()->pluck('accrediting_body')->toArray();
-        $regRecordIds = (clone $baseRecordsQuery)->whereIn('accrediting_body', $regBodies)->pluck('compliance_record_id');
-        $regTotalItems = RecommendationItem::whereIn('compliance_record_id', $regRecordIds)->count();
-        $regCompleted = RecommendationItem::whereIn('compliance_record_id', $regRecordIds)->where('is_completed', true)->count();
+        $regTotalItems = (clone $baseRecordsQuery)->whereIn('accrediting_body', $regBodies)->count();
+        $regCompleted = (clone $baseRecordsQuery)->whereIn('accrediting_body', $regBodies)->where('status', 'Accomplished')->count();
         $regulatoryPercentage = $regTotalItems > 0 ? round(($regCompleted / $regTotalItems) * 100) : 0;
 
         // 3. Compliance rates per body
@@ -112,9 +109,8 @@ class DashboardController extends Controller
         $bodyComplianceRates = Cache::remember($scopeKey, now()->addMinutes(5), function () use ($bodies, $baseRecordsQuery) {
             $rates = [];
             foreach ($bodies as $body) {
-                $recordIds      = (clone $baseRecordsQuery)->where('accrediting_body', $body)->pluck('compliance_record_id');
-                $totalItems     = RecommendationItem::whereIn('compliance_record_id', $recordIds)->count();
-                $completedItems = RecommendationItem::whereIn('compliance_record_id', $recordIds)->where('is_completed', true)->count();
+                $totalItems     = (clone $baseRecordsQuery)->where('accrediting_body', $body)->count();
+                $completedItems = (clone $baseRecordsQuery)->where('accrediting_body', $body)->where('status', 'Accomplished')->count();
                 $rates[$body] = $totalItems > 0 ? round(($completedItems / $totalItems) * 100) : 0;
             }
             return $rates;
@@ -215,7 +211,7 @@ class DashboardController extends Controller
 
         // Overdue compliance
         $overdueQuery = ComplianceRecord::with('program')
-            ->whereIn('status', ['Non-Compliant', 'Pending'])
+            ->whereIn('status', ['Not Accomplished', 'Resolution and Tracking'])
             ->where('approval_state', '!=', 'Pending Approval')
             ->where('due_date', '<', now()->toDateString());
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
@@ -226,17 +222,17 @@ class DashboardController extends Controller
         $overdueCompliance = $overdueQuery->orderBy('due_date', 'asc')->get();
 
         // 6. Recently completed recommendations
-        $recentRecsQuery = RecommendationItem::with(['complianceRecord.program'])->where('is_completed', true);
+        $recentRecsQuery = ComplianceRecord::with(['program'])->where('status', 'Accomplished');
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
-            $recentRecsQuery->whereHas('complianceRecord.program', fn($q) => $q->where('college_id', $collegeId));
+            $recentRecsQuery->whereHas('program', fn($q) => $q->where('college_id', $collegeId));
         } elseif ($user->usertype === 'Head of Unit') {
-            $recentRecsQuery->whereHas('complianceRecord', $unitFilter);
+            $recentRecsQuery->where($unitFilter);
         }
-        $recentlyCompletedRecommendations = $recentRecsQuery->orderBy('completed_at', 'desc')->take(10)->get();
+        $recentlyCompletedRecommendations = $recentRecsQuery->orderBy('updated_at', 'desc')->take(10)->get();
 
         // 8. Viewport Specific Queries
         if ($role === 'QA Admin') {
-            $pendingApprovals = ComplianceRecord::with(['program', 'recommendationItems'])
+            $pendingApprovals = ComplianceRecord::with(['program'])
                 ->where('approval_state', 'Pending Approval')
                 ->orderBy('updated_at', 'desc')
                 ->get();
@@ -248,7 +244,7 @@ class DashboardController extends Controller
                 ->get();
 
             $urgentCompliance = ComplianceRecord::with('program')
-                ->whereIn('status', ['Non-Compliant', 'Pending'])
+                ->whereIn('status', ['Not Accomplished', 'Resolution and Tracking'])
                 ->where('approval_state', '!=', 'Pending Approval')
                 ->orderBy('due_date', 'asc')
                 ->take(5)
@@ -261,6 +257,8 @@ class DashboardController extends Controller
                 ->where('status', '!=', 'Mitigated')
                 ->take(5)
                 ->get();
+
+            $generalInstrumentStats = GeneralInstrumentService::buildSummary(ComplianceRecord::all());
 
             return view('dashboard', compact(
                 'role',
@@ -288,7 +286,8 @@ class DashboardController extends Controller
                 'liveAccreditedCount',
                 'liveLocallyAccreditedCount',
                 'liveInternationallyAccreditedCount',
-                'accreditationCounts'
+                'accreditationCounts',
+                'generalInstrumentStats'
             ));
         } else {
             // Unit or Department Viewport (For Deans or Heads of Units or QA Admin in viewport mode)
@@ -302,7 +301,7 @@ class DashboardController extends Controller
             $unitTotalTasks = (clone $unitTotalQuery)->count();
             $unitPendingApprovalsCount = (clone $unitTotalQuery)->where('approval_state', 'Pending Approval')->count();
             $unitRejectedCount = (clone $unitTotalQuery)->where('approval_state', 'Rejected')->count();
-            $unitCompliantCount = (clone $unitTotalQuery)->where('status', 'Compliant')->count();
+            $unitCompliantCount = (clone $unitTotalQuery)->where('status', 'Accomplished')->count();
 
             $rejectedTasks = (clone $unitTotalQuery)->with('program')
                 ->where('approval_state', 'Rejected')
@@ -314,9 +313,9 @@ class DashboardController extends Controller
                 ->orderBy('updated_at', 'desc')
                 ->get();
 
-            // Pending tasks = items not yet submitted and not compliant (action required)
+            // Active tasks = items in Resolution and Tracking or Not Accomplished (action required)
             $pendingTasks = (clone $unitTotalQuery)->with('program')
-                ->whereIn('status', ['Pending', 'Non-Compliant'])
+                ->whereIn('status', ['Resolution and Tracking', 'Not Accomplished'])
                 ->where('approval_state', '!=', 'Pending Approval')
                 ->orderBy('due_date', 'asc')
                 ->get();

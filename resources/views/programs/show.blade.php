@@ -174,28 +174,20 @@
                                         {{ $c->accrediting_body ?? 'Accreditor' }}
                                     </span>
                                     <span class="inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold
-                                        @if ($c->status == 'Compliant') bg-emerald-50 text-emerald-700 border border-emerald-100
-                                        @elseif ($c->status == 'Non-Compliant') bg-rose-50 text-rose-700 border border-rose-100
-                                        @else bg-gray-50 text-gray-600 border border-gray-150
+                                        @if ($c->status == 'Accomplished') bg-emerald-50 text-emerald-700 border border-emerald-100
+                                        @elseif ($c->status == 'Pending Approval') bg-blue-50 text-blue-700 border border-blue-100
+                                        @elseif ($c->status == 'Not Accomplished') bg-rose-50 text-rose-700 border border-rose-100
+                                        @else bg-amber-50 text-amber-700 border border-amber-200
                                         @endif">
                                         {{ $c->status }}
                                     </span>
                                 </div>
 
                                 <div class="space-y-1">
-                                    <h4 class="font-bold text-gray-900 text-sm leading-snug truncate" title="{{ $c->title }}">{{ $c->title }}</h4>
-                                    
                                     @if ($c->recommendation)
-                                        <div class="mt-2 text-xs">
+                                        <div class="text-xs">
                                             <span class="text-[9px] font-bold text-hau-maroon uppercase tracking-wider block">Accreditor Recommendation:</span>
-                                            <p class="italic text-gray-600 mt-0.5 font-medium">{{ $c->recommendation }}</p>
-                                        </div>
-                                    @endif
-
-                                    @if ($c->description)
-                                        <div class="mt-2 text-xs">
-                                            <span class="text-[9px] font-bold text-gray-400 uppercase tracking-wider block">Task Description:</span>
-                                            <p class="text-gray-500 mt-0.5">{{ $c->description }}</p>
+                                            <p class="font-bold text-gray-900 text-sm leading-snug mt-0.5">{{ $c->recommendation }}</p>
                                         </div>
                                     @endif
                                 </div>

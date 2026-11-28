@@ -21,7 +21,10 @@ class ComplianceAssignment extends Model
         'pending_document_link',
         'action_plan',
         'rejection_reason',
-        'workflow_stage',
+    ];
+
+    protected $attributes = [
+        'status' => 'Resolution and Tracking',
     ];
 
     /**
@@ -49,11 +52,11 @@ class ComplianceAssignment extends Model
     }
 
     /**
-     * Check if this cell submission is fully approved / compliant.
+     * Check if this cell submission is fully approved / accomplished.
      */
     public function isCompliant(): bool
     {
-        return $this->status === 'Compliant' && $this->approval_state !== 'Pending Approval';
+        return $this->status === 'Accomplished' && $this->approval_state !== 'Pending Approval';
     }
 
     /**

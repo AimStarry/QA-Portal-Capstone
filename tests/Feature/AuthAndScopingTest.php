@@ -162,20 +162,19 @@ class AuthAndScopingTest extends TestCase
         // 1. Create a compliance task assigned to QAO, contact empty
         $response = $this->actingAs($this->admin)->post('/compliance', [
             'program_id' => $this->bscs->program_id,
-            'title' => 'Sample Task',
-            'status' => 'Pending',
+            'status' => 'Resolution and Tracking',
             'accrediting_body' => 'PAASCU',
             'school' => 'School of Computing',
             'responsible_unit' => 'Quality Assurance Office',
             'responsible_unit_id' => $this->ruQao->responsible_unit_id,
-            'recommendations' => ['Rec 1'],
+            'recommendations' => ['Sample recommendation for QAO'],
             'categories' => ['Category 1'],
             'areas' => ['Area 1'],
         ]);
 
         $response->assertRedirect();
         
-        $record = ComplianceRecord::where('title', 'Sample Task')->first();
+        $record = ComplianceRecord::where('recommendation', 'Sample recommendation for QAO')->first();
         $this->assertNotNull($record);
         
         // Since responsible_unit is 'Quality Assurance Office', it should auto-assign Head QAO!

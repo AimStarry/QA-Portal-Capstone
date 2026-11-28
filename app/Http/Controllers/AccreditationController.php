@@ -5,7 +5,6 @@ namespace App\Http\Controllers;
 use App\Models\Program;
 use App\Models\Accreditation;
 use App\Models\ComplianceRecord;
-use App\Models\RecommendationItem;
 use App\Services\RiskAutoLogService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -46,21 +45,18 @@ class AccreditationController extends Controller
 
         // Calculate dynamic recommendation accomplishment rates by type (Local, International, Regulatory)
         $localBodies = Accreditation::where('type', 'Local')->distinct()->pluck('accrediting_body')->toArray();
-        $localRecords = ComplianceRecord::whereIn('accrediting_body', $localBodies)->pluck('compliance_record_id');
-        $localTotalItems = RecommendationItem::whereIn('compliance_record_id', $localRecords)->count();
-        $localCompleted = RecommendationItem::whereIn('compliance_record_id', $localRecords)->where('is_completed', true)->count();
+        $localTotalItems = ComplianceRecord::whereIn('accrediting_body', $localBodies)->count();
+        $localCompleted = ComplianceRecord::whereIn('accrediting_body', $localBodies)->where('status', 'Compliant')->count();
         $localPercentage = $localTotalItems > 0 ? round(($localCompleted / $localTotalItems) * 100) : 0;
 
         $intlBodies = Accreditation::where('type', 'International')->distinct()->pluck('accrediting_body')->toArray();
-        $intlRecords = ComplianceRecord::whereIn('accrediting_body', $intlBodies)->pluck('compliance_record_id');
-        $intlTotalItems = RecommendationItem::whereIn('compliance_record_id', $intlRecords)->count();
-        $intlCompleted = RecommendationItem::whereIn('compliance_record_id', $intlRecords)->where('is_completed', true)->count();
+        $intlTotalItems = ComplianceRecord::whereIn('accrediting_body', $intlBodies)->count();
+        $intlCompleted = ComplianceRecord::whereIn('accrediting_body', $intlBodies)->where('status', 'Compliant')->count();
         $intlPercentage = $intlTotalItems > 0 ? round(($intlCompleted / $intlTotalItems) * 100) : 0;
 
         $regBodies = Accreditation::where('type', 'Regulatory')->distinct()->pluck('accrediting_body')->toArray();
-        $regRecords = ComplianceRecord::whereIn('accrediting_body', $regBodies)->pluck('compliance_record_id');
-        $regTotalItems = RecommendationItem::whereIn('compliance_record_id', $regRecords)->count();
-        $regCompleted = RecommendationItem::whereIn('compliance_record_id', $regRecords)->where('is_completed', true)->count();
+        $regTotalItems = ComplianceRecord::whereIn('accrediting_body', $regBodies)->count();
+        $regCompleted = ComplianceRecord::whereIn('accrediting_body', $regBodies)->where('status', 'Compliant')->count();
         $regulatoryPercentage = $regTotalItems > 0 ? round(($regCompleted / $regTotalItems) * 100) : 0;
 
         // Start querying accreditations with program and college relations

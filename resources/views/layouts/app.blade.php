@@ -65,7 +65,7 @@
             }
 
             // 3. Overdue Tasks
-            $overdueTasksCount = \App\Models\ComplianceRecord::whereIn('status', ['Non-Compliant', 'Pending'])
+            $overdueTasksCount = \App\Models\ComplianceRecord::whereIn('status', ['Not Accomplished', 'Resolution and Tracking'])
                 ->where('approval_state', '!=', 'Pending Approval')
                 ->where('due_date', '<', now()->toDateString())
                 ->count();
@@ -75,7 +75,7 @@
                     'type' => 'overdue_tasks',
                     'title' => 'Overdue Compliance Tasks',
                     'message' => "{$overdueTasksCount} compliance tasks are past their due dates.",
-                    'link' => route('compliance.index') . '?status=Pending',
+                    'link' => route('compliance.index') . '?status=' . urlencode('Resolution and Tracking'),
                     'icon_bg' => 'bg-rose-50 text-rose-700',
                     'icon_svg' => '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>'
                 ];
@@ -112,7 +112,7 @@
             }
 
             // 2. Overdue Tasks
-            $overdueTasksCount = \App\Models\ComplianceRecord::whereIn('status', ['Non-Compliant', 'Pending'])
+            $overdueTasksCount = \App\Models\ComplianceRecord::whereIn('status', ['Not Accomplished', 'Resolution and Tracking'])
                 ->where('approval_state', '!=', 'Pending Approval')
                 ->where('due_date', '<', now()->toDateString())
                 ->count();

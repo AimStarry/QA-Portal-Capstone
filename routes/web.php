@@ -66,15 +66,13 @@ Route::middleware('auth')->group(function () {
 
     Route::post('/compliance/bulk-destroy', [ComplianceController::class, 'bulkDestroy'])->name('compliance.bulk-destroy');
     Route::get('/compliance/export', [ComplianceController::class, 'exportCsv'])->name('compliance.export');
+    Route::post('/compliance/import', [ComplianceController::class, 'importCsv'])->name('compliance.import');
+    Route::get('/compliance/import-template', [ComplianceController::class, 'downloadImportTemplate'])->name('compliance.import-template');
     // Fix #22: 'show' is now enabled — /compliance/{id} is a shareable permalink
     Route::resource('compliance', ComplianceController::class)->except(['create', 'edit']);
     Route::post('/compliance/{id}/submit-update', [ComplianceController::class, 'submitUpdate'])->name('compliance.submit-update');
     Route::post('/compliance/{id}/approve', [ComplianceController::class, 'approve'])->name('compliance.approve');
     Route::post('/compliance/{id}/reject', [ComplianceController::class, 'reject'])->name('compliance.reject');
-    Route::post('/compliance/recommendations/{id}/toggle', [ComplianceController::class, 'toggleRecommendation'])->name('compliance.toggle-recommendation');
-    Route::post('/compliance/recommendations/{id}/evidence', [ComplianceController::class, 'updateEvidence'])->name('compliance.recommendations.evidence');
-    Route::post('/compliance/recommendations/{id}/approve', [ComplianceController::class, 'approveRecommendationItem'])->name('compliance.recommendations.approve');
-    Route::post('/compliance/recommendations/{id}/reject', [ComplianceController::class, 'rejectRecommendationItem'])->name('compliance.recommendations.reject');
 
     Route::post('/programs/{program}/toggle-accreditable', [ProgramController::class, 'toggleAccreditable'])->name('programs.toggle-accreditable');
 

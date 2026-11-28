@@ -2,24 +2,32 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Program;
-use App\Models\ComplianceRecord;
-use App\Models\ComplianceAssignment;
-use App\Models\RecommendationItem;
-use App\Models\Notification;
-use App\Models\User;
 use App\Mail\QaAdminAlertMail;
+use App\Models\AccreditingBody;
+use App\Models\College;
+use App\Models\ComplianceAssignment;
+use App\Models\ComplianceRecord;
+use App\Models\Notification;
+use App\Models\Program;
+use App\Models\ResponsibleUnit;
+use App\Models\User;
 use App\Services\ComplianceService;
+use App\Services\GeneralInstrumentService;
 use App\Services\RiskAutoLogService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date as ExcelDate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
-use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Border;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
-use PhpOffice\PhpSpreadsheet\Style\Color;
+use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class ComplianceController extends Controller
 {
@@ -79,9 +87,9 @@ class ComplianceController extends Controller
 
     public function index(Request $request)
     {
-        $user      = auth()->user();
-        $role      = $user->usertype === 'QA Admin' ? session('active_role', 'QA Admin') : 'Unit or Department';
-        $collegeId = $user->college_id;
+        $user       = auth()->user();
+        $role       = $user->usertype === 'QA Admin' ? session('active_role', 'QA Admin') : 'Unit or Department';
+        $collegeId  = $user->college_id;
         $unitFilter = $this->userScopeFilter($user);
 
         if ($user->usertype !== 'QA Admin') {
@@ -94,7 +102,7 @@ class ComplianceController extends Controller
         }
         $programs = $programsQuery->get();
 
-        $college = $user->college;
+        $college     = $user->college;
         $collegeName = $college->name ?? '';
         $collegeCode = $college->code ?? '';
 
@@ -129,12 +137,13 @@ class ComplianceController extends Controller
             ->flatMap(fn ($a) => preg_split('/[,;]+/', $a))
             ->map(fn ($a) => trim($a))->filter()->unique()->sort()->values();
 
-        $totalCompliance    = (clone $baseQuery)->count();
-        $compliantCount     = (clone $baseQuery)->where('status', 'Compliant')->count();
-        $nonCompliantCount  = (clone $baseQuery)->where('status', 'Non-Compliant')->count();
-        $pendingCount       = (clone $baseQuery)->where('status', 'Pending')->count();
+        $totalCompliance      = (clone $baseQuery)->count();
+        $compliantCount       = (clone $baseQuery)->where('status', 'Accomplished')->count();
+        $nonCompliantCount    = (clone $baseQuery)->where('status', 'Not Accomplished')->count();
+        $pendingCount         = (clone $baseQuery)->where('status', 'Resolution and Tracking')->count();
+        $pendingApprovalCount = (clone $baseQuery)->where('status', 'Pending Approval')->count();
 
-        $query = ComplianceRecord::with(['program', 'recommendationItems', 'assignments.program', 'assignments.responsibleUnit']);
+        $query = ComplianceRecord::with(['program', 'assignments.program', 'assignments.responsibleUnit']);
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
             $query->where($deanScope);
         } elseif ($user->usertype === 'Head of Unit') {
@@ -158,23 +167,23 @@ class ComplianceController extends Controller
         if ($request->filled('search')) {
             $s = $request->input('search');
             $query->where(function ($q) use ($s) {
-                $q->where('title', 'like', "%{$s}%")
-                  ->orWhere('description', 'like', "%{$s}%")
+                $q->where('recommendation', 'like', "%{$s}%")
                   ->orWhere('responsible_unit', 'like', "%{$s}%")
-                  ->orWhere('recommendation', 'like', "%{$s}%")
                   ->orWhere('category', 'like', "%{$s}%")
                   ->orWhere('area', 'like', "%{$s}%")
+                  ->orWhere('general_area', 'like', "%{$s}%")
                   ->orWhere('school', 'like', "%{$s}%")
                   ->orWhereHas('program', fn ($pq) => $pq->where('program_code', 'like', "%{$s}%"))
                   ->orWhereHas('assignments.program', fn ($pq) => $pq->where('program_code', 'like', "%{$s}%"))
                   ->orWhereHas('assignments.responsibleUnit', fn ($ruq) => $ruq->where('name', 'like', "%{$s}%")->orWhere('code', 'like', "%{$s}%"));
             });
         }
-        if ($request->filled('status'))           $query->where('status', $request->input('status'));
-        if ($request->filled('body'))             $query->where('accrediting_body', $request->input('body'));
-        if ($request->filled('category'))         $query->where('category', 'like', '%' . $request->input('category') . '%');
-        if ($request->filled('area'))             $query->where('area', 'like', '%' . $request->input('area') . '%');
-        if ($request->filled('priority'))         $query->where('priority', $request->input('priority'));
+        if ($request->filled('status'))   $query->where('status', $request->input('status'));
+        if ($request->filled('body'))     $query->where('accrediting_body', $request->input('body'));
+        if ($request->filled('category')) $query->where('category', 'like', '%' . $request->input('category') . '%');
+        if ($request->filled('area'))     $query->where('area', 'like', '%' . $request->input('area') . '%');
+        if ($request->filled('general_area')) $query->where('general_area', 'like', '%' . $request->input('general_area') . '%');
+        if ($request->filled('priority')) $query->where('priority', $request->input('priority'));
         if ($request->filled('responsible_unit')) {
             $unit = $request->input('responsible_unit');
             $query->where(function ($q) use ($unit) {
@@ -186,7 +195,7 @@ class ComplianceController extends Controller
         $complianceRecords = $query->orderBy('due_date', 'asc')->get();
 
         $pendingApprovals = ($role === 'QA Admin')
-            ? ComplianceRecord::with(['program', 'recommendationItems', 'assignments.program', 'assignments.responsibleUnit'])
+            ? ComplianceRecord::with(['program', 'assignments.program', 'assignments.responsibleUnit'])
                 ->where(function ($q) {
                     $q->where('approval_state', 'Pending Approval')
                       ->orWhereHas('assignments', fn ($aq) => $aq->where('approval_state', 'Pending Approval'));
@@ -194,15 +203,15 @@ class ComplianceController extends Controller
                 ->orderBy('updated_at', 'desc')->get()
             : collect();
 
-        $responsibleUnits   = ComplianceRecord::distinct()->pluck('responsible_unit')->filter()->sort()->values();
-        $dbResponsibleUnits = \App\Models\ResponsibleUnit::with(['users', 'parent', 'children'])->orderBy('name')->get();
-        $colleges           = \App\Models\College::orderBy('name')->get();
-        $units              = \App\Models\Unit::orderBy('name')->get();
-        $dbAccreditingBodies = \App\Models\AccreditingBody::orderBy('code')->get();
+        $responsibleUnits    = ComplianceRecord::distinct()->pluck('responsible_unit')->filter()->sort()->values();
+        $dbResponsibleUnits  = ResponsibleUnit::with(['users', 'parent', 'children'])->orderBy('name')->get();
+        $colleges            = College::orderBy('name')->get();
+        $units               = \App\Models\Unit::orderBy('name')->get();
+        $dbAccreditingBodies = AccreditingBody::orderBy('code')->get();
 
-        $contactsMap  = [];
-        $usersForMap  = User::whereIn('usertype', ['Dean', 'Head of Unit', 'Principal'])->with(['college', 'unit'])->get();
-        $emailDomain  = config('institution.email_domain', 'hau.edu.ph');
+        $contactsMap = [];
+        $usersForMap = User::whereIn('usertype', ['Dean', 'Head of Unit', 'Principal'])->with(['college', 'unit'])->get();
+        $emailDomain = config('institution.email_domain', 'hau.edu.ph');
         foreach ($usersForMap as $u) {
             if (($u->usertype === 'Dean' || $u->usertype === 'Principal') && $u->college) {
                 $contactsMap[$u->college->name] = [
@@ -217,33 +226,29 @@ class ComplianceController extends Controller
             }
         }
 
-        $recentQuery = RecommendationItem::with(['complianceRecord.program'])->where('is_completed', true);
+        $recentQuery = ComplianceRecord::with(['program'])->where('status', 'Accomplished');
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
-            $recentQuery->whereHas('complianceRecord.program', fn ($q) => $q->where('college_id', $collegeId));
+            $recentQuery->where($deanScope);
         } elseif ($user->usertype === 'Head of Unit') {
-            $recentQuery->whereHas('complianceRecord', $unitFilter);
+            $recentQuery->where($unitFilter);
         }
-        $recentlyCompletedRecommendations = $recentQuery->orderBy('completed_at', 'desc')->take(10)->get();
+        $recentlyCompletedRecommendations = $recentQuery->orderBy('updated_at', 'desc')->take(10)->get();
 
         $summaryQuery = Program::query();
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
-            $summaryQuery->where('college_id', $collegeId)->with(['complianceRecords.recommendationItems']);
+            $summaryQuery->where('college_id', $collegeId)->with(['complianceRecords']);
         } elseif ($user->usertype === 'Head of Unit') {
             $summaryQuery->whereHas('complianceRecords', $unitFilter)
-                ->with(['complianceRecords' => $unitFilter, 'complianceRecords.recommendationItems']);
+                ->with(['complianceRecords' => $unitFilter]);
         } else {
-            $summaryQuery->with(['complianceRecords.recommendationItems']);
+            $summaryQuery->with(['complianceRecords']);
         }
 
         $programComplianceSummary = $summaryQuery->get()->map(function ($p) {
-            $total     = 0;
-            $completed = 0;
-            foreach ($p->complianceRecords as $record) {
-                $total     += $record->recommendationItems->count();
-                $completed += $record->recommendationItems->where('is_completed', true)->count();
-            }
-            $rate   = $total > 0 ? round(($completed / $total) * 100) : 0;
-            $status = $total === 0 ? 'No Tasks' : ($rate === 100 ? 'Compliant' : 'In Progress');
+            $total     = $p->complianceRecords->count();
+            $completed = $p->complianceRecords->where('status', 'Accomplished')->count();
+            $rate      = $total > 0 ? round(($completed / $total) * 100) : 0;
+            $status    = $total === 0 ? 'No Tasks' : ($rate === 100 ? 'Accomplished' : 'In Progress');
             return (object) [
                 'code'      => $p->program_code,
                 'name'      => $p->program_name,
@@ -254,9 +259,19 @@ class ComplianceController extends Controller
             ];
         })->filter(fn ($p) => $p->total > 0)->sortByDesc('rate')->values();
 
+        $generalInstrumentDomains = GeneralInstrumentService::domains();
+        $generalAreaMap           = GeneralInstrumentService::areaMappings();
+        $dbGeneralAreas           = (clone $baseQuery)->pluck('general_area')
+            ->flatMap(fn ($g) => preg_split('/[;]+/', (string) $g))
+            ->map(fn ($g) => trim($g))
+            ->filter();
+        $generalAreas = collect($generalInstrumentDomains)->merge($dbGeneralAreas)->unique()->values();
+        $generalInstrumentSummary = GeneralInstrumentService::buildSummary($complianceRecords);
+
         return view('compliance.index', compact(
             'role', 'complianceRecords', 'programs', 'bodies', 'categories', 'areas',
-            'totalCompliance', 'compliantCount', 'nonCompliantCount', 'pendingCount',
+            'generalAreas', 'generalInstrumentDomains', 'generalAreaMap', 'generalInstrumentSummary',
+            'totalCompliance', 'compliantCount', 'nonCompliantCount', 'pendingCount', 'pendingApprovalCount',
             'pendingApprovals', 'responsibleUnits', 'dbResponsibleUnits', 'colleges', 'units',
             'recentlyCompletedRecommendations', 'programComplianceSummary', 'contactsMap', 'dbAccreditingBodies'
         ));
@@ -265,7 +280,7 @@ class ComplianceController extends Controller
     public function show($id)
     {
         $user       = auth()->user();
-        $compliance = ComplianceRecord::with(['program', 'recommendationItems', 'assignments.program', 'assignments.responsibleUnit'])->findOrFail($id);
+        $compliance = ComplianceRecord::with(['program', 'assignments.program', 'assignments.responsibleUnit'])->findOrFail($id);
 
         if (!$this->userCanAccessRecord($compliance, $user)) {
             abort(403, 'You do not have access to this compliance record.');
@@ -283,7 +298,7 @@ class ComplianceController extends Controller
             $request->merge(['categories' => ['General']]);
         }
 
-        $validated = $request->validate($this->service->validationRules());
+        $validated = $request->validate($this->service->validationRules(false));
 
         [$validated, $programIds, $unitIds, $isAllUnits, $recommendations]
             = $this->service->processPayload($validated, $request->input('responsible_unit_ids', []));
@@ -291,35 +306,33 @@ class ComplianceController extends Controller
         $isAdmin = auth()->user()->usertype === 'QA Admin';
 
         if (!$isAdmin) {
-            $validated['approval_state']       = 'Pending Approval';
-            $validated['pending_status']        = 'Compliant';
+            $validated['approval_state']        = 'Pending Approval';
+            $validated['pending_status']        = 'Accomplished';
             $validated['pending_document_link'] = $validated['document_link'] ?? null;
-            $validated['status']                = 'Pending';
+            $validated['status']                = 'Pending Approval';
             $validated['document_link']         = null;
-            $validated['workflow_stage']        = 'admin_reviewing';
-            $message = 'Compliance task logged and submitted to QA Admin for approval.';
         } else {
-            $validated['approval_state']  = 'None';
-            $validated['workflow_stage']  = 'recommendation_created';
-            $message = 'Compliance task logged successfully.';
+            $validated['approval_state'] = $validated['status'] === 'Pending Approval' ? 'Pending Approval' : 'None';
         }
 
-        if (empty($validated['contact_person'])) {
-            $assignedUser = $this->service->resolveContactUser($validated);
-            if ($assignedUser) {
-                $emailDomain = config('institution.email_domain', 'hau.edu.ph');
-                $validated['contact_person'] = $assignedUser->name;
-                $validated['contact_email']  = $assignedUser->email ?? ($assignedUser->username . '@' . $emailDomain);
-            }
+        $created = $this->service->createSeparateRecords(
+            $validated,
+            $programIds,
+            $unitIds,
+            $isAllUnits,
+            $recommendations
+        );
+
+        $count = count($created);
+        if (!$isAdmin) {
+            $message = $count > 1
+                ? "{$count} compliance recommendations logged and submitted to QA Admin for approval."
+                : 'Compliance recommendation logged and submitted to QA Admin for approval.';
+        } else {
+            $message = $count > 1
+                ? "{$count} compliance recommendations logged separately."
+                : 'Compliance recommendation logged successfully.';
         }
-
-        $compliance = ComplianceRecord::create($validated);
-
-        $this->service->syncAssignments($compliance, $programIds, $unitIds, $isAllUnits, $validated, true);
-        $this->service->createRecommendationItems($compliance, $recommendations);
-
-        // Auto-log or resolve risk based on the compliance record status
-        RiskAutoLogService::syncFromCompliance($compliance);
 
         return redirect()->route('compliance.index')->with('success', $message);
     }
@@ -339,12 +352,12 @@ class ComplianceController extends Controller
             $request->merge(['categories' => ['General']]);
         }
 
-        $validated = $request->validate($this->service->validationRules());
+        $validated = $request->validate($this->service->validationRules(true));
 
-        [$validated, $programIds, $unitIds, $isAllUnits, $recommendations]
+        [$validated, $programIds, $unitIds, $isAllUnits]
             = $this->service->processPayload($validated, $request->input('responsible_unit_ids', []));
 
-        $validated['approval_state']  = 'None';
+        $validated['approval_state']   = $validated['status'] === 'Pending Approval' ? 'Pending Approval' : 'None';
         $validated['rejection_reason'] = null;
 
         if (empty($validated['contact_person'])) {
@@ -359,12 +372,11 @@ class ComplianceController extends Controller
         $compliance->update($validated);
 
         $this->service->syncAssignments($compliance, $programIds, $unitIds, $isAllUnits, $validated, false);
-        $this->service->syncRecommendationItems($compliance, $recommendations);
 
         // Auto-log or resolve risk based on updated compliance status
         RiskAutoLogService::syncFromCompliance($compliance->fresh());
 
-        return redirect()->route('compliance.index')->with('success', 'Compliance task updated successfully.');
+        return redirect()->route('compliance.index')->with('success', 'Compliance recommendation updated successfully.');
     }
 
     public function submitUpdate(Request $request, $id)
@@ -372,7 +384,7 @@ class ComplianceController extends Controller
         $compliance = ComplianceRecord::findOrFail($id);
 
         if ($request->filled('responsible_unit_id')) {
-            $ru = \App\Models\ResponsibleUnit::find($request->responsible_unit_id);
+            $ru = ResponsibleUnit::find($request->responsible_unit_id);
             if ($ru) $request->merge(['responsible_unit' => $ru->name]);
         }
 
@@ -393,37 +405,37 @@ class ComplianceController extends Controller
         }
 
         if (!$assignment) {
-            $user        = auth()->user();
-            $userUnitId  = $user->responsible_unit_id ?? $user->unit_id;
+            $user          = auth()->user();
+            $userUnitId    = $user->responsible_unit_id ?? $user->unit_id;
             $userCollegeId = $user->college_id;
 
             $assignment = $compliance->assignments()
                 ->where(function ($q) use ($userUnitId, $userCollegeId) {
-                    if ($userUnitId)   $q->orWhere('responsible_unit_id', $userUnitId);
+                    if ($userUnitId)    $q->orWhere('responsible_unit_id', $userUnitId);
                     if ($userCollegeId) $q->orWhereHas('program', fn ($pq) => $pq->where('college_id', $userCollegeId));
                 })->first() ?? $compliance->assignments()->first();
         }
 
         if ($assignment) {
             $assignment->update([
+                'status'                => 'Pending Approval',
                 'pending_document_link' => $validated['pending_document_link'],
                 'action_plan'           => $validated['action_plan'],
                 'approval_state'        => 'Pending Approval',
-                'workflow_stage'        => 'admin_reviewing',
                 'rejection_reason'      => null,
             ]);
         }
 
         $compliancePayload = [
-            'pending_status'       => 'Compliant',
-            'action_plan'          => $validated['action_plan'],
-            'responsible_unit'     => $validated['responsible_unit'] ?? $compliance->responsible_unit,
-            'responsible_unit_id'  => $validated['responsible_unit_id'] ?? $compliance->responsible_unit_id,
-            'contact_person'       => $validated['contact_person'] ?? $compliance->contact_person,
-            'contact_email'        => $validated['contact_email'] ?? $compliance->contact_email,
-            'approval_state'       => 'Pending Approval',
-            'workflow_stage'       => 'admin_reviewing',
-            'rejection_reason'     => null,
+            'status'              => 'Pending Approval',
+            'pending_status'      => 'Accomplished',
+            'action_plan'         => $validated['action_plan'],
+            'responsible_unit'    => $validated['responsible_unit'] ?? $compliance->responsible_unit,
+            'responsible_unit_id' => $validated['responsible_unit_id'] ?? $compliance->responsible_unit_id,
+            'contact_person'      => $validated['contact_person'] ?? $compliance->contact_person,
+            'contact_email'       => $validated['contact_email'] ?? $compliance->contact_email,
+            'approval_state'      => 'Pending Approval',
+            'rejection_reason'    => null,
         ];
 
         if ($compliance->assignments()->count() === 0) {
@@ -432,36 +444,38 @@ class ComplianceController extends Controller
 
         $compliance->update($compliancePayload);
 
+        $recSummary = Str::limit((string) ($compliance->recommendation ?: 'Compliance #' . $compliance->compliance_record_id), 80);
+
         // Dispatch in-app notification to QA Admins
         $adminUsers = User::where('usertype', 'QA Admin')->get();
         foreach ($adminUsers as $admin) {
             Notification::create([
                 'user_id' => $admin->id,
                 'type'    => 'action_plan_submitted',
-                'message' => "Unit submitted action plan & evidence link for \"{$compliance->title}\".",
+                'message' => "Unit submitted action plan & evidence link for \"{$recSummary}\".",
                 'link'    => route('compliance.index'),
                 'is_read' => false,
             ]);
         }
 
         // Dispatch email notification to QA Admins
-        $recipients = User::getQaAdminRecipients();
+        $recipients    = User::getQaAdminRecipients();
         $submitterName = auth()->user()?->name ?? 'Department/Unit User';
-        $unitName = $compliance->responsible_unit ?? ($compliance->program->program_name ?? 'Responsible Unit');
+        $unitName      = $compliance->responsible_unit ?? ($compliance->program->program_name ?? 'Responsible Unit');
 
         foreach ($recipients as $recipient) {
             try {
                 Mail::to($recipient->email)->send(new QaAdminAlertMail(
-                    subjectTitle: "[QA Portal] Action Plan Submitted: {$compliance->title}",
+                    subjectTitle: "[QA Portal] Action Plan Submitted: {$recSummary}",
                     badge: 'Pending Review',
                     headline: 'Action Plan & Evidence Link Submitted',
-                    messageBody: "A unit has submitted an action plan and evidence documentation for compliance task \"{$compliance->title}\". This submission is now awaiting QA Admin review and approval.",
+                    messageBody: "A unit has submitted an action plan and evidence documentation for recommendation \"{$recSummary}\". This submission is now awaiting QA Admin review and approval.",
                     details: [
-                        'Compliance Task' => $compliance->title,
+                        'Recommendation' => $compliance->recommendation ?? $recSummary,
                         'Unit / Program' => $unitName,
-                        'Submitted By' => $submitterName . (auth()->user()?->email ? ' (' . auth()->user()->email . ')' : ''),
-                        'Action Plan' => $validated['action_plan'],
-                        'Evidence Link' => $validated['pending_document_link'] ?? 'N/A',
+                        'Submitted By'   => $submitterName . (auth()->user()?->email ? ' (' . auth()->user()->email . ')' : ''),
+                        'Action Plan'    => $validated['action_plan'],
+                        'Evidence Link'  => $validated['pending_document_link'] ?? 'N/A',
                     ],
                     actionUrl: route('compliance.index'),
                     actionText: 'Review in Compliance Tracker',
@@ -498,37 +512,34 @@ class ComplianceController extends Controller
             $assignment = ComplianceAssignment::where('compliance_record_id', $compliance->compliance_record_id)->find($assignmentId);
             if ($assignment && $assignment->approval_state === 'Pending Approval') {
                 $assignment->update([
-                    'status'                => 'Compliant',
+                    'status'                => 'Accomplished',
                     'document_link'         => $assignment->pending_document_link ?? $assignment->document_link,
                     'pending_document_link' => null,
                     'approval_state'        => 'None',
                     'rejection_reason'      => null,
-                    'workflow_stage'        => 'compliant',
                 ]);
             }
         } else {
             foreach ($compliance->assignments()->where('approval_state', 'Pending Approval')->get() as $assignment) {
                 $assignment->update([
-                    'status'                => 'Compliant',
+                    'status'                => 'Accomplished',
                     'document_link'         => $assignment->pending_document_link ?? $assignment->document_link,
                     'pending_document_link' => null,
                     'approval_state'        => 'None',
                     'rejection_reason'      => null,
-                    'workflow_stage'        => 'compliant',
                 ]);
             }
         }
 
         $remainingPending = $compliance->assignments()->where('approval_state', 'Pending Approval')->count();
-        $hasNonCompliant  = $compliance->assignments()->where('status', '!=', 'Compliant')->exists();
+        $hasOpenItems     = $compliance->assignments()->where('status', '!=', 'Accomplished')->exists();
 
         $compliancePayload = [
-            'status'                => $hasNonCompliant ? 'Pending' : 'Compliant',
+            'status'                => $remainingPending > 0 ? 'Pending Approval' : ($hasOpenItems ? 'Resolution and Tracking' : 'Accomplished'),
             'pending_status'        => null,
             'pending_document_link' => null,
             'approval_state'        => $remainingPending > 0 ? 'Pending Approval' : 'None',
             'rejection_reason'      => null,
-            'workflow_stage'        => $hasNonCompliant ? 'admin_reviewing' : 'compliant',
         ];
 
         if ($compliance->assignments()->count() === 0 && $compliance->pending_document_link) {
@@ -538,8 +549,9 @@ class ComplianceController extends Controller
         $compliance->update($compliancePayload);
         RiskAutoLogService::syncFromCompliance($compliance->fresh());
 
+        $recSummary = Str::limit((string) ($compliance->recommendation ?: 'Compliance #' . $compliance->compliance_record_id), 80);
         $this->notifyContactUser($compliance, 'approved',
-            "Your compliance submission for \"{$compliance->title}\" has been approved by QA Admin."
+            "Your compliance submission for \"{$recSummary}\" has been approved by QA Admin."
         );
 
         if ($request->wantsJson() || $request->ajax()) {
@@ -572,32 +584,33 @@ class ComplianceController extends Controller
             $assignment = ComplianceAssignment::where('compliance_record_id', $compliance->compliance_record_id)->find($assignmentId);
             if ($assignment) {
                 $assignment->update([
+                    'status'           => 'Resolution and Tracking',
                     'approval_state'   => 'Rejected',
                     'rejection_reason' => $validated['rejection_reason'],
-                    'workflow_stage'   => 'recommendation_created',
                 ]);
             }
         } else {
             foreach ($compliance->assignments()->where('approval_state', 'Pending Approval')->get() as $assignment) {
                 $assignment->update([
+                    'status'           => 'Resolution and Tracking',
                     'approval_state'   => 'Rejected',
                     'rejection_reason' => $validated['rejection_reason'],
-                    'workflow_stage'   => 'recommendation_created',
                 ]);
             }
         }
 
         $remainingPending = $compliance->assignments()->where('approval_state', 'Pending Approval')->count();
         $compliance->update([
+            'status'           => $remainingPending > 0 ? 'Pending Approval' : 'Resolution and Tracking',
             'approval_state'   => $remainingPending > 0 ? 'Pending Approval' : 'Rejected',
             'rejection_reason' => $validated['rejection_reason'],
-            'workflow_stage'   => 'recommendation_created',
         ]);
 
         RiskAutoLogService::syncFromCompliance($compliance->fresh());
 
+        $recSummary = Str::limit((string) ($compliance->recommendation ?: 'Compliance #' . $compliance->compliance_record_id), 80);
         $this->notifyContactUser($compliance, 'rejected',
-            "Your compliance submission for \"{$compliance->title}\" was rejected. Reason: {$validated['rejection_reason']}"
+            "Your compliance submission for \"{$recSummary}\" was rejected. Reason: {$validated['rejection_reason']}"
         );
 
         if ($request->wantsJson() || $request->ajax()) {
@@ -613,230 +626,6 @@ class ComplianceController extends Controller
         return redirect()->back()->with('success', 'Compliance update rejected. Unit will be prompted to revise.');
     }
 
-    public function toggleRecommendation(Request $request, $id)
-    {
-        $user = auth()->user();
-        if ($user->usertype !== 'QA Admin') {
-            abort(403, 'Only QA Admin can directly mark recommendations as completed. Units may submit evidence for review.');
-        }
-
-        $item       = RecommendationItem::with(['complianceRecord.program', 'complianceRecord.assignments'])->findOrFail($id);
-        $compliance = $item->complianceRecord;
-
-        $newCompletedState = !$item->is_completed;
-        $item->update([
-            'is_completed'  => $newCompletedState,
-            'completed_at'  => $newCompletedState ? now() : null,
-            'status'        => $newCompletedState ? 'approved' : ($item->evidence_link ? 'under_review' : 'pending'),
-            'admin_remarks' => $newCompletedState ? null : $item->admin_remarks,
-        ]);
-
-        $total     = $compliance->recommendationItems()->count();
-        $completed = $compliance->recommendationItems()->where('is_completed', true)->count();
-        $rate      = $total > 0 ? round(($completed / $total) * 100) : 0;
-
-        // Auto-update overall compliance record status if all recommendations are completed
-        if ($total > 0 && $completed === $total) {
-            $compliance->update([
-                'status'         => 'Compliant',
-                'workflow_stage' => 'compliant',
-            ]);
-        } elseif ($compliance->status === 'Compliant' && $completed < $total) {
-            $compliance->update([
-                'status'         => 'Pending',
-                'workflow_stage' => 'admin_reviewing',
-            ]);
-        }
-
-        // Auto-log or resolve risk based on the compliance record status
-        RiskAutoLogService::syncFromCompliance($compliance->fresh());
-
-        return response()->json([
-            'success'          => true,
-            'is_completed'     => $item->is_completed,
-            'status'           => $item->status,
-            'completed_count'  => $completed,
-            'total_count'      => $total,
-            'completion_rate'  => $rate,
-            'overall_status'   => $compliance->fresh()->status,
-        ]);
-    }
-
-    public function updateEvidence(Request $request, $id)
-    {
-        $item       = RecommendationItem::with(['complianceRecord.program', 'complianceRecord.assignments'])->findOrFail($id);
-        $compliance = $item->complianceRecord;
-        $user       = auth()->user();
-
-        if (!$this->userCanAccessRecord($compliance->load(['program', 'assignments.program', 'assignments.responsibleUnit']), $user)) {
-            return response()->json(['success' => false, 'message' => 'Unauthorized.'], 403);
-        }
-
-        $validated = $request->validate([
-            'evidence_link' => 'required|url|max:2048',
-        ]);
-
-        $item->update([
-            'evidence_link' => $validated['evidence_link'],
-            'status'        => ($item->status === 'approved' && $user->usertype !== 'QA Admin') ? 'under_review' : ($item->status === 'approved' ? 'approved' : 'under_review'),
-            'admin_remarks' => null, // Clear past rejection remarks on new submission
-        ]);
-
-        // Dispatch in-app notification to QA Admins
-        if ($user->usertype !== 'QA Admin') {
-            $adminUsers = User::where('usertype', 'QA Admin')->get();
-            foreach ($adminUsers as $admin) {
-                Notification::create([
-                    'user_id' => $admin->id,
-                    'type'    => 'action_plan_submitted',
-                    'message' => "Unit submitted evidence for recommendation \"{$item->text}\" on \"{$compliance->title}\".",
-                    'link'    => route('compliance.index'),
-                    'is_read' => false,
-                ]);
-            }
-
-            // Dispatch email alert to QA Admins
-            $recipients = User::getQaAdminRecipients();
-            $submitterName = $user->name ?: 'Unit User';
-            $unitName = $compliance->responsible_unit ?? ($compliance->program->program_name ?? 'Responsible Unit');
-
-            foreach ($recipients as $recipient) {
-                try {
-                    Mail::to($recipient->email)->send(new QaAdminAlertMail(
-                        subjectTitle: "[QA Portal] Recommendation Evidence Submitted: {$compliance->title}",
-                        badge: 'Evidence Under Review',
-                        headline: 'Recommendation Evidence Submitted',
-                        messageBody: "A unit has submitted evidence documentation for a specific recommendation on \"{$compliance->title}\".",
-                        details: [
-                            'Compliance Task' => $compliance->title,
-                            'Unit / Program' => $unitName,
-                            'Submitted By' => $submitterName . ($user->email ? " ({$user->email})" : ''),
-                            'Recommendation' => $item->text,
-                            'Evidence Link' => $validated['evidence_link'],
-                        ],
-                        actionUrl: route('compliance.index'),
-                        actionText: 'Review in Compliance Tracker',
-                        badgeType: 'warning'
-                    ));
-                } catch (\Throwable $e) {
-                    Log::error("Failed to send recommendation evidence submission email to QA Admin ({$recipient->email}): " . $e->getMessage());
-                }
-            }
-        }
-
-        return response()->json([
-            'success'       => true,
-            'status'        => $item->status,
-            'evidence_link' => $item->evidence_link,
-            'message'       => 'Evidence link submitted for review.',
-        ]);
-    }
-
-    public function approveRecommendationItem(Request $request, $id)
-    {
-        if (auth()->user()->usertype !== 'QA Admin') {
-            abort(403, 'Unauthorized action.');
-        }
-
-        $item       = RecommendationItem::with(['complianceRecord.program', 'complianceRecord.assignments'])->findOrFail($id);
-        $compliance = $item->complianceRecord;
-
-        $item->update([
-            'status'        => 'approved',
-            'is_completed'  => true,
-            'completed_at'  => now(),
-            'admin_remarks' => null,
-        ]);
-
-        $total     = $compliance->recommendationItems()->count();
-        $completed = $compliance->recommendationItems()->where('is_completed', true)->count();
-        $rate      = $total > 0 ? round(($completed / $total) * 100) : 0;
-
-        // If all items are completed, mark the whole task as Compliant
-        if ($total > 0 && $completed === $total) {
-            $compliance->update([
-                'status'         => 'Compliant',
-                'workflow_stage' => 'compliant',
-            ]);
-        }
-
-        RiskAutoLogService::syncFromCompliance($compliance->fresh());
-
-        $this->notifyContactUser($compliance, 'approved',
-            "Your evidence for recommendation: \"{$item->text}\" on \"{$compliance->title}\" was accepted and approved."
-        );
-
-        if ($request->wantsJson() || $request->ajax()) {
-            return response()->json([
-                'success'          => true,
-                'status'           => 'approved',
-                'is_completed'     => true,
-                'completed_count'  => $completed,
-                'total_count'      => $total,
-                'completion_rate'  => $rate,
-                'overall_status'   => $compliance->fresh()->status,
-                'message'          => 'Recommendation approved successfully.',
-            ]);
-        }
-
-        return redirect()->back()->with('success', 'Recommendation item approved.');
-    }
-
-    public function rejectRecommendationItem(Request $request, $id)
-    {
-        if (auth()->user()->usertype !== 'QA Admin') {
-            abort(403, 'Unauthorized action.');
-        }
-
-        $validated = $request->validate([
-            'admin_remarks' => 'required|string|max:1000',
-        ]);
-
-        $item       = RecommendationItem::with(['complianceRecord.program', 'complianceRecord.assignments'])->findOrFail($id);
-        $compliance = $item->complianceRecord;
-
-        $item->update([
-            'status'        => 'needs_revision',
-            'is_completed'  => false,
-            'completed_at'  => null,
-            'admin_remarks' => $validated['admin_remarks'],
-        ]);
-
-        $total     = $compliance->recommendationItems()->count();
-        $completed = $compliance->recommendationItems()->where('is_completed', true)->count();
-        $rate      = $total > 0 ? round(($completed / $total) * 100) : 0;
-
-        // If compliance record was previously marked Compliant, revert to Pending since an item needs revision
-        if ($compliance->status === 'Compliant') {
-            $compliance->update([
-                'status'         => 'Pending',
-                'workflow_stage' => 'admin_reviewing',
-            ]);
-        }
-
-        RiskAutoLogService::syncFromCompliance($compliance->fresh());
-
-        $this->notifyContactUser($compliance, 'rejected',
-            "Revision requested on recommendation \"{$item->text}\" for \"{$compliance->title}\". Remark: {$validated['admin_remarks']}"
-        );
-
-        if ($request->wantsJson() || $request->ajax()) {
-            return response()->json([
-                'success'          => true,
-                'status'           => 'needs_revision',
-                'is_completed'     => false,
-                'admin_remarks'    => $item->admin_remarks,
-                'completed_count'  => $completed,
-                'total_count'      => $total,
-                'completion_rate'  => $rate,
-                'overall_status'   => $compliance->fresh()->status,
-                'message'          => 'Revision requested for recommendation item.',
-            ]);
-        }
-
-        return redirect()->back()->with('success', 'Revision requested on recommendation item. Submitting unit has been notified.');
-    }
-
     public function destroy($id)
     {
         if (auth()->user()->usertype !== 'QA Admin') {
@@ -846,7 +635,7 @@ class ComplianceController extends Controller
         $compliance = ComplianceRecord::findOrFail($id);
         $compliance->delete();
 
-        return redirect()->route('compliance.index')->with('success', 'Compliance task deleted successfully.');
+        return redirect()->route('compliance.index')->with('success', 'Compliance recommendation deleted successfully.');
     }
 
     public function bulkDestroy(Request $request)
@@ -856,13 +645,676 @@ class ComplianceController extends Controller
         }
 
         $validated = $request->validate([
-            'ids' => 'required|array',
+            'ids'   => 'required|array',
             'ids.*' => 'exists:compliance_records,compliance_record_id',
         ]);
 
-        $count = \App\Models\ComplianceRecord::whereKey($validated['ids'])->delete();
+        $count = ComplianceRecord::whereKey($validated['ids'])->delete();
 
-        return redirect()->route('compliance.index')->with('success', "{$count} compliance tasks deleted successfully.");
+        return redirect()->route('compliance.index')->with('success', "{$count} compliance recommendations deleted successfully.");
+    }
+
+    /**
+     * Download a clean CSV template for bulk importing recommendations.
+     */
+    private function applyHeaderRowStyle(Worksheet $sheet, string $range): void
+    {
+        $sheet->getRowDimension(1)->setRowHeight(32);
+        $sheet->getStyle($range)->applyFromArray([
+            'font' => [
+                'bold'  => true,
+                'color' => ['rgb' => 'FFFFFF'],
+                'size'  => 11,
+                'name'  => 'Calibri',
+            ],
+            'fill' => [
+                'fillType'   => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => '5C0000'],
+            ],
+            'alignment' => [
+                'horizontal' => Alignment::HORIZONTAL_CENTER,
+                'vertical'   => Alignment::VERTICAL_CENTER,
+                'wrapText'   => true,
+            ],
+            'borders' => [
+                'bottom' => [
+                    'borderStyle' => Border::BORDER_MEDIUM,
+                    'color'       => ['rgb' => 'D4AF37'],
+                ],
+            ],
+        ]);
+    }
+
+    private function applyDataRowBaseStyle(Worksheet $sheet, int $rowNum, string $lastCol): void
+    {
+        $bgHex = ($rowNum % 2 === 0) ? 'F8FAFC' : 'FFFFFF';
+        $sheet->getStyle("A{$rowNum}:{$lastCol}{$rowNum}")->applyFromArray([
+            'font' => [
+                'size' => 10.5,
+                'name' => 'Calibri',
+            ],
+            'fill' => [
+                'fillType'   => Fill::FILL_SOLID,
+                'startColor' => ['rgb' => $bgHex],
+            ],
+            'borders' => [
+                'allBorders' => [
+                    'borderStyle' => Border::BORDER_THIN,
+                    'color'       => ['rgb' => 'E2E8F0'],
+                ],
+            ],
+        ]);
+    }
+
+    private function applyStatusPriorityStyle(
+        Worksheet $sheet,
+        string $statusCol,
+        string $priorityCol,
+        int $rowNum,
+        string $statusVal,
+        string $priorityVal
+    ): void {
+        if ($statusVal === 'Accomplished') {
+            $sheet->getStyle("{$statusCol}{$rowNum}")->applyFromArray([
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D1E7DD']],
+                'font' => ['bold' => true, 'color' => ['rgb' => '0F5132']],
+            ]);
+        } elseif ($statusVal === 'Not Accomplished') {
+            $sheet->getStyle("{$statusCol}{$rowNum}")->applyFromArray([
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F8D7DA']],
+                'font' => ['bold' => true, 'color' => ['rgb' => '842029']],
+            ]);
+        } elseif ($statusVal !== '') {
+            $sheet->getStyle("{$statusCol}{$rowNum}")->applyFromArray([
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FFF3CD']],
+                'font' => ['bold' => true, 'color' => ['rgb' => '664D03']],
+            ]);
+        }
+
+        if ($priorityVal === 'Critical') {
+            $sheet->getStyle("{$priorityCol}{$rowNum}")->getFont()->setBold(true)->getColor()->setRGB('991B1B');
+        } elseif ($priorityVal === 'High') {
+            $sheet->getStyle("{$priorityCol}{$rowNum}")->getFont()->setBold(true)->getColor()->setRGB('C2410C');
+        } elseif ($priorityVal === 'Medium') {
+            $sheet->getStyle("{$priorityCol}{$rowNum}")->getFont()->getColor()->setRGB('1E40AF');
+        }
+    }
+
+    private function parseImportFileRows(string $path, string $extension): array
+    {
+        if (in_array(strtolower($extension), ['xlsx', 'xls'], true)) {
+            $spreadsheet = IOFactory::load($path);
+            return $spreadsheet->getActiveSheet()->toArray(null, true, false, false);
+        }
+
+        $handle = fopen($path, 'r');
+        if ($handle === false) {
+            throw new \RuntimeException('Unable to read the uploaded file.');
+        }
+
+        $rows = [];
+        while (($row = fgetcsv($handle)) !== false) {
+            $rows[] = $row;
+        }
+        fclose($handle);
+
+        return $rows;
+    }
+
+    private function parseSpreadsheetDate(mixed $rawValue): ?string
+    {
+        if ($rawValue === null || trim((string) $rawValue) === '') {
+            return null;
+        }
+
+        if (is_numeric($rawValue)) {
+            return Carbon::instance(ExcelDate::excelToDateTimeObject((float) $rawValue))->format('Y-m-d');
+        }
+
+        return Carbon::parse(trim((string) $rawValue))->format('Y-m-d');
+    }
+
+    /**
+     * Download a styled Excel (.xlsx) template for bulk importing recommendations.
+     */
+    public function downloadImportTemplate()
+    {
+        if (auth()->user()->usertype !== 'QA Admin') {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $headersList = [
+            'Recommendation',
+            'Status',
+            'Priority',
+            'Accrediting Body',
+            'School / College',
+            'Academic Program(s)',
+            'Area / Criterion / Principle',
+            'Category',
+            'Unit or Department',
+            'Contact Person',
+            'Contact Email',
+            'Due Date',
+            'Visit Date',
+            'Action Plan',
+            'Document / Evidence Links',
+        ];
+
+        $sampleRows = [
+            [
+                'Conduct annual faculty research seminar and publish outputs in peer-reviewed journals.',
+                'Resolution and Tracking',
+                'High',
+                'PAASCU',
+                'School of Computing',
+                'BSCS; BSIT',
+                'Area 4: Teaching-Learning (Curricular Programs, Teaching-Learning Methods, Assessment)',
+                'Accreditor Recommendation',
+                'School of Computing',
+                'Dr. Juan Dela Cruz',
+                'jdelacruz@hau.edu.ph',
+                date('Y-m-d', strtotime('+60 days')),
+                date('Y-m-d', strtotime('-30 days')),
+                'Schedule quarterly research colloquium for CS and IT faculty.',
+                '',
+            ],
+            [
+                'Update laboratory safety signage and emergency evacuation maps across all engineering labs.',
+                'Resolution and Tracking',
+                'Critical',
+                'AUN-QA',
+                'School of Engineering and Architecture',
+                'BSCE',
+                'Criterion 7.0: Facilities and Infrastructure',
+                'Resurvey Feedback',
+                'Campus Planning Office',
+                '',
+                '',
+                date('Y-m-d', strtotime('+30 days')),
+                '',
+                '',
+                '',
+            ],
+        ];
+
+        $spreadsheet = new Spreadsheet();
+        $sheet       = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Import Template');
+
+        $columnWidths = [
+            'A' => 48, // Recommendation
+            'B' => 16, // Status
+            'C' => 15, // Priority
+            'D' => 18, // Accrediting Body
+            'E' => 32, // School / College
+            'F' => 32, // Academic Program(s)
+            'G' => 34, // Area / Criterion / Principle
+            'H' => 24, // Category
+            'I' => 32, // Unit or Department
+            'J' => 24, // Contact Person
+            'K' => 28, // Contact Email
+            'L' => 15, // Due Date
+            'M' => 15, // Visit Date
+            'N' => 40, // Action Plan
+            'O' => 38, // Document / Evidence Links
+        ];
+
+        foreach ($columnWidths as $col => $w) {
+            $sheet->getColumnDimension($col)->setWidth($w);
+        }
+
+        $sheet->fromArray($headersList, null, 'A1');
+        $this->applyHeaderRowStyle($sheet, 'A1:O1');
+
+        $totalTemplateRows = 20;
+        for ($currentRow = 2; $currentRow <= $totalTemplateRows; $currentRow++) {
+            $sampleIdx = $currentRow - 2;
+            $row       = $sampleRows[$sampleIdx] ?? array_fill(0, count($headersList), '');
+
+            if (isset($sampleRows[$sampleIdx])) {
+                $sheet->fromArray($row, null, "A{$currentRow}");
+                $sheet->getRowDimension($currentRow)->setRowHeight(-1);
+            } else {
+                $sheet->getRowDimension($currentRow)->setRowHeight(22);
+            }
+
+            $this->applyDataRowBaseStyle($sheet, $currentRow, 'O');
+
+            $sheet->getStyle("B{$currentRow}:D{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+            $sheet->getStyle("L{$currentRow}:M{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+
+            $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
+            $sheet->getStyle("E{$currentRow}:K{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
+            $sheet->getStyle("N{$currentRow}:O{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
+
+            if (isset($sampleRows[$sampleIdx])) {
+                $this->applyStatusPriorityStyle($sheet, 'B', 'C', $currentRow, $row[1], $row[2]);
+            }
+        }
+
+        $sheet->freezePane('A2');
+        $sheet->setAutoFilter('A1:O' . (count($sampleRows) + 1));
+
+        $filename = 'recommendations_import_template.xlsx';
+        $headers  = [
+            'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'Content-Disposition' => "attachment; filename=\"{$filename}\"",
+            'Pragma'              => 'no-cache',
+            'Cache-Control'       => 'must-revalidate, post-check=0, pre-check=0',
+            'Expires'             => '0',
+        ];
+
+        $callback = function () use ($spreadsheet) {
+            $writer = new Xlsx($spreadsheet);
+            $writer->save('php://output');
+        };
+
+        return response()->stream($callback, 200, $headers);
+    }
+
+    /**
+     * Bulk import recommendations / compliance items from an Excel (.xlsx/.xls) or CSV file.
+     */
+    public function importCsv(Request $request)
+    {
+        if (auth()->user()->usertype !== 'QA Admin') {
+            abort(403, 'Unauthorized action.');
+        }
+
+        $request->validate([
+            'csv_file' => 'required|file|mimes:csv,txt,xlsx,xls|max:5120',
+        ]);
+
+        $uploadedFile = $request->file('csv_file');
+        $path         = $uploadedFile->getRealPath();
+        $extension    = strtolower($uploadedFile->getClientOriginalExtension() ?: ($uploadedFile->guessExtension() ?? 'csv'));
+
+        try {
+            $rawRows = $this->parseImportFileRows($path, $extension);
+        } catch (\Throwable) {
+            return redirect()->route('compliance.index')->with('error', 'Unable to read the uploaded Excel/CSV file.');
+        }
+
+        if (empty($rawRows)) {
+            return redirect()->route('compliance.index')->with('error', 'The uploaded file is empty.');
+        }
+
+        $headerRow = array_shift($rawRows);
+        if (empty($headerRow)) {
+            return redirect()->route('compliance.index')->with('error', 'The uploaded file is empty.');
+        }
+
+        // Strip UTF-8 BOM from first header cell if present
+        $headerRow[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headerRow[0]);
+
+        $aliasMap = [
+            'recommendation'             => 'recommendation',
+            'recommendations'            => 'recommendation',
+            'recommendation_statement'   => 'recommendation',
+            'recommendation_text'        => 'recommendation',
+            'accrediting_body'           => 'accrediting_body',
+            'body'                       => 'accrediting_body',
+            'accreditor'                 => 'accrediting_body',
+            'accrediting_agency'         => 'accrediting_body',
+            'school'                     => 'school',
+            'schools'                    => 'school',
+            'school_college'             => 'school',
+            'college'                    => 'school',
+            'program'                    => 'programs',
+            'programs'                   => 'programs',
+            'program_code'               => 'programs',
+            'program_codes'              => 'programs',
+            'academic_program'           => 'programs',
+            'academic_programs'          => 'programs',
+            'academic_program_s'         => 'programs',
+            'area'                       => 'area',
+            'areas'                      => 'area',
+            'area_standard'              => 'area',
+            'area_criterion_principle'   => 'area',
+            'criterion'                  => 'area',
+            'criteria'                   => 'area',
+            'standard_area'              => 'area',
+            'principle'                  => 'area',
+            'accreditation_principle'    => 'area',
+            'general_area'               => 'general_area',
+            'general_instrument'         => 'general_area',
+            'umbrella_area'              => 'general_area',
+            'category'                   => 'category',
+            'categories'                 => 'category',
+            'responsible_unit'           => 'responsible_unit',
+            'responsible_units'          => 'responsible_unit',
+            'unit'                       => 'responsible_unit',
+            'units'                      => 'responsible_unit',
+            'unit_or_department'         => 'responsible_unit',
+            'department'                 => 'responsible_unit',
+            'priority'                   => 'priority',
+            'status'                     => 'status',
+            'due_date'                   => 'due_date',
+            'deadline'                   => 'due_date',
+            'visit_date'                 => 'visit_date',
+            'action_plan'                => 'action_plan',
+            'document_link'              => 'document_link',
+            'evidence_link'              => 'document_link',
+            'document_evidence_links'    => 'document_link',
+            'evidence_links'             => 'document_link',
+            'link'                       => 'document_link',
+            'contact_person'             => 'contact_person',
+            'contact_email'              => 'contact_email',
+        ];
+
+        $columnIndexes = [];
+        foreach ($headerRow as $idx => $rawHeader) {
+            $normalized = strtolower(trim(preg_replace('/[^a-zA-Z0-9]+/', '_', (string) $rawHeader), '_'));
+            if (isset($aliasMap[$normalized])) {
+                $canonical = $aliasMap[$normalized];
+                if (!isset($columnIndexes[$canonical])) {
+                    $columnIndexes[$canonical] = $idx;
+                }
+            }
+        }
+
+        if (!isset($columnIndexes['recommendation'])) {
+            return redirect()->route('compliance.index')
+                ->with('error', 'The uploaded file must include a "Recommendation" column.');
+        }
+
+        // Preload reference tables for fast case-insensitive lookup
+        $bodiesByCode = [];
+        $bodiesByName = [];
+        foreach (AccreditingBody::all() as $ab) {
+            $bodiesByCode[strtolower(trim($ab->code))] = $ab->code;
+            $bodiesByName[strtolower(trim($ab->name))] = $ab->code;
+        }
+
+        $collegesByCode = [];
+        $collegesByName = [];
+        foreach (College::all() as $col) {
+            if ($col->code) $collegesByCode[strtolower(trim($col->code))] = $col->name;
+            $collegesByName[strtolower(trim($col->name))] = $col->name;
+        }
+
+        $programsByCode = [];
+        $programsByName = [];
+        foreach (Program::all() as $prog) {
+            $programsByCode[strtolower(trim($prog->program_code))] = (int) $prog->program_id;
+            $programsByName[strtolower(trim($prog->program_name))] = (int) $prog->program_id;
+        }
+
+        $unitsByCode = [];
+        $unitsByName = [];
+        foreach (ResponsibleUnit::all() as $ru) {
+            if ($ru->code) $unitsByCode[strtolower(trim($ru->code))] = (int) $ru->responsible_unit_id;
+            $unitsByName[strtolower(trim($ru->name))] = (int) $ru->responsible_unit_id;
+        }
+
+        $validPriorities = ['critical' => 'Critical', 'high' => 'High', 'medium' => 'Medium', 'low' => 'Low'];
+        $validStatuses   = [
+            'resolution and tracking' => 'Resolution and Tracking',
+            'resolution & tracking'   => 'Resolution and Tracking',
+            'pending approval'        => 'Pending Approval',
+            'accomplished'            => 'Accomplished',
+            'not accomplished'        => 'Not Accomplished',
+        ];
+
+        $parsedRows = [];
+        $rowErrors  = [];
+        $lineNum    = 1;
+
+        foreach ($rawRows as $row) {
+            $lineNum++;
+
+            if (!is_array($row)) {
+                continue;
+            }
+
+            // Skip completely empty rows
+            $nonEmpty = array_filter($row, fn ($v) => trim((string) $v) !== '');
+            if (empty($nonEmpty)) {
+                continue;
+            }
+
+            $getRawCell = function (string $key) use ($columnIndexes, $row): mixed {
+                if (!isset($columnIndexes[$key])) return null;
+                return $row[$columnIndexes[$key]] ?? null;
+            };
+
+            $getCell = fn (string $key): string => trim((string) ($getRawCell($key) ?? ''));
+
+            $recText = $getCell('recommendation');
+            if ($recText === '') {
+                $rowErrors[] = "Row {$lineNum}: Recommendation cannot be empty.";
+                continue;
+            }
+            if (mb_strlen($recText) > 2000) {
+                $rowErrors[] = "Row {$lineNum}: Recommendation exceeds 2000 characters.";
+                continue;
+            }
+
+            $rawBody = $getCell('accrediting_body');
+            if ($rawBody === '' || strcasecmp($rawBody, 'N/A') === 0) {
+                $rowErrors[] = "Row {$lineNum}: Accrediting Body is required.";
+                continue;
+            }
+            $bodyKey         = strtolower($rawBody);
+            $accreditingBody = $bodiesByCode[$bodyKey] ?? $bodiesByName[$bodyKey] ?? $rawBody;
+
+            // Status
+            $rawStatus = $getCell('status');
+            $status    = 'Resolution and Tracking';
+            if ($rawStatus !== '') {
+                $sKey = strtolower($rawStatus);
+                if (!isset($validStatuses[$sKey])) {
+                    $rowErrors[] = "Row {$lineNum}: Invalid status \"{$rawStatus}\" (expected Resolution and Tracking, Pending Approval, Accomplished, or Not Accomplished).";
+                    continue;
+                }
+                $status = $validStatuses[$sKey];
+            }
+
+            // Priority
+            $rawPriority = $getCell('priority');
+            $priority    = 'Medium';
+            if ($rawPriority !== '') {
+                $pKey = strtolower($rawPriority);
+                if (!isset($validPriorities[$pKey])) {
+                    $rowErrors[] = "Row {$lineNum}: Invalid priority \"{$rawPriority}\" (expected Critical, High, Medium, or Low).";
+                    continue;
+                }
+                $priority = $validPriorities[$pKey];
+            }
+
+            // Dates
+            $rawDue  = $getRawCell('due_date');
+            $dueDate = null;
+            if ($rawDue !== null && trim((string) $rawDue) !== '') {
+                try {
+                    $dueDate = $this->parseSpreadsheetDate($rawDue);
+                } catch (\Throwable) {
+                    $rowErrors[] = "Row {$lineNum}: Invalid due date \"{$rawDue}\".";
+                    continue;
+                }
+            }
+
+            $rawVisit  = $getRawCell('visit_date');
+            $visitDate = null;
+            if ($rawVisit !== null && trim((string) $rawVisit) !== '') {
+                try {
+                    $visitDate = $this->parseSpreadsheetDate($rawVisit);
+                } catch (\Throwable) {
+                    $rowErrors[] = "Row {$lineNum}: Invalid visit date \"{$rawVisit}\".";
+                    continue;
+                }
+            }
+
+            // Document link
+            $docLink = null;
+            $rawLink = $getCell('document_link');
+            if ($rawLink !== '' && strcasecmp($rawLink, 'None') !== 0) {
+                $firstLink = trim(preg_split('/[\r\n]+/', $rawLink)[0] ?? '');
+                $firstLink = preg_replace('/^Pending:\s*/i', '', $firstLink);
+                if ($firstLink !== '') {
+                    if (!filter_var($firstLink, FILTER_VALIDATE_URL)) {
+                        $rowErrors[] = "Row {$lineNum}: Invalid URL in Document Link \"{$firstLink}\".";
+                        continue;
+                    }
+                    $docLink = $firstLink;
+                }
+            }
+
+            // Contact email
+            $contactEmail = $getCell('contact_email') ?: null;
+            if ($contactEmail !== null && !filter_var($contactEmail, FILTER_VALIDATE_EMAIL)) {
+                $rowErrors[] = "Row {$lineNum}: Invalid contact email \"{$contactEmail}\".";
+                continue;
+            }
+
+            // Schools
+            $rawSchool = $getCell('school');
+            $schools   = [];
+            if ($rawSchool !== '' && strcasecmp($rawSchool, 'General') !== 0) {
+                foreach (preg_split('/[;]+/', $rawSchool) as $sPart) {
+                    $sPart = trim($sPart);
+                    if ($sPart === '') continue;
+                    $sKey      = strtolower($sPart);
+                    $schools[] = $collegesByName[$sKey] ?? $collegesByCode[$sKey] ?? $sPart;
+                }
+            }
+
+            // Programs
+            $rawPrograms = $getCell('programs');
+            $programIds  = [];
+            if ($rawPrograms !== '' && !str_contains(strtolower($rawPrograms), 'general / institutional')) {
+                foreach (preg_split('/[,;]+/', $rawPrograms) as $pPart) {
+                    $pPart = trim($pPart);
+                    if ($pPart === '') continue;
+                    $codeCandidate = trim(explode(' - ', $pPart)[0]);
+                    $pKey          = strtolower($codeCandidate);
+                    $fullKey       = strtolower($pPart);
+                    $foundId       = $programsByCode[$pKey] ?? $programsByCode[$fullKey] ?? $programsByName[$fullKey] ?? null;
+                    if ($foundId) {
+                        $programIds[] = $foundId;
+                    }
+                }
+                $programIds = array_values(array_unique($programIds));
+            }
+
+            // Responsible units
+            $rawUnits     = $getCell('responsible_unit');
+            $unitIds      = [];
+            $isAllUnits   = false;
+            $rawUnitNames = [];
+            if ($rawUnits !== '' && strcasecmp($rawUnits, 'Unassigned') !== 0) {
+                $lowerUnits = strtolower($rawUnits);
+                if (str_contains($lowerUnits, 'all departments') || str_contains($lowerUnits, 'all units') || $lowerUnits === 'all') {
+                    $isAllUnits = true;
+                } else {
+                    foreach (preg_split('/[;]+/', $rawUnits) as $uPart) {
+                        $uPart = trim($uPart);
+                        if ($uPart === '') continue;
+                        $uKey    = strtolower($uPart);
+                        $foundId = $unitsByName[$uKey] ?? $unitsByCode[$uKey] ?? null;
+                        if ($foundId) {
+                            $unitIds[] = $foundId;
+                        } else {
+                            $rawUnitNames[] = $uPart;
+                        }
+                    }
+                    $unitIds = array_values(array_unique($unitIds));
+                }
+            }
+
+            // Areas / Criteria / Principles (split by semicolon only so commas inside principle/area names remain intact)
+            $rawArea = $getCell('area');
+            $areas   = $rawArea !== '' && strcasecmp($rawArea, 'N/A') !== 0
+                ? array_values(array_filter(array_map('trim', preg_split('/[;]+/', $rawArea))))
+                : ['General'];
+            if (empty($areas)) $areas = ['General'];
+
+            $rawCat     = $getCell('category');
+            $categories = $rawCat !== '' && strcasecmp($rawCat, 'N/A') !== 0
+                ? array_values(array_filter(array_map('trim', preg_split('/[,;]+/', $rawCat))))
+                : ['General Compliance'];
+            if (empty($categories)) $categories = ['General Compliance'];
+
+            $parsedRows[] = [
+                'recommendation'   => $recText,
+                'accrediting_body' => $accreditingBody,
+                'schools'          => $schools,
+                'program_ids'      => $programIds,
+                'raw_unit_ids'     => $isAllUnits ? ['all'] : $unitIds,
+                'responsible_unit' => !empty($rawUnitNames) ? implode('; ', $rawUnitNames) : null,
+                'areas'            => $areas,
+                'general_area'     => $getCell('general_area') ?: null,
+                'categories'       => $categories,
+                'priority'         => $priority,
+                'status'           => $status,
+                'due_date'         => $dueDate,
+                'visit_date'       => $visitDate,
+                'action_plan'      => $getCell('action_plan') ?: null,
+                'document_link'    => $docLink,
+                'contact_person'   => $getCell('contact_person') ?: null,
+                'contact_email'    => $contactEmail,
+            ];
+        }
+
+        if (!empty($rowErrors)) {
+            return redirect()->route('compliance.index')
+                ->with('error', 'Import aborted due to validation errors. Please fix the highlighted rows and try again.')
+                ->with('import_errors', $rowErrors);
+        }
+
+        if (empty($parsedRows)) {
+            return redirect()->route('compliance.index')
+                ->with('error', 'No valid recommendation rows were found in the uploaded file.');
+        }
+
+        $importedCount = 0;
+
+        DB::transaction(function () use ($parsedRows, &$importedCount) {
+            foreach ($parsedRows as $rowData) {
+                $rawUnitIds = $rowData['raw_unit_ids'];
+                $payload    = [
+                    'recommendation'       => $rowData['recommendation'],
+                    'accrediting_body'     => $rowData['accrediting_body'],
+                    'schools'              => $rowData['schools'],
+                    'program_ids'          => $rowData['program_ids'],
+                    'responsible_unit_ids' => $rawUnitIds,
+                    'responsible_unit'     => $rowData['responsible_unit'],
+                    'areas'                => $rowData['areas'],
+                    'general_area'         => $rowData['general_area'],
+                    'categories'           => $rowData['categories'],
+                    'priority'             => $rowData['priority'],
+                    'status'               => $rowData['status'],
+                    'due_date'             => $rowData['due_date'],
+                    'visit_date'           => $rowData['visit_date'],
+                    'action_plan'          => $rowData['action_plan'],
+                    'document_link'        => $rowData['document_link'],
+                    'contact_person'       => $rowData['contact_person'],
+                    'contact_email'        => $rowData['contact_email'],
+                    'approval_state'       => $rowData['status'] === 'Pending Approval' ? 'Pending Approval' : 'None',
+                ];
+
+                [$normalized, $programIds, $unitIds, $isAllUnits, $recommendations]
+                    = $this->service->processPayload($payload, $rawUnitIds);
+
+                // Preserve fallback raw unit name if no matching ResponsibleUnit record was found in DB
+                if (empty($normalized['responsible_unit']) && !empty($rowData['responsible_unit'])) {
+                    $normalized['responsible_unit'] = $rowData['responsible_unit'];
+                }
+
+                $created = $this->service->createSeparateRecords(
+                    $normalized,
+                    $programIds,
+                    $unitIds,
+                    $isAllUnits,
+                    $recommendations
+                );
+                $importedCount += count($created);
+            }
+        });
+
+        return redirect()->route('compliance.index')
+            ->with('success', "{$importedCount} compliance recommendation(s) imported successfully.");
     }
 
     public function exportCsv(Request $request)
@@ -870,7 +1322,7 @@ class ComplianceController extends Controller
         $user      = auth()->user();
         $collegeId = $user->college_id;
 
-        $college = $user->college;
+        $college     = $user->college;
         $collegeName = $college->name ?? '';
         $collegeCode = $college->code ?? '';
 
@@ -894,10 +1346,9 @@ class ComplianceController extends Controller
 
         $query = ComplianceRecord::with([
             'program.college',
-            'recommendationItems',
             'assignments.program.college',
             'assignments.responsibleUnit',
-            'responsibleUnitRelation'
+            'responsibleUnitRelation',
         ]);
 
         if ($user->usertype === 'Dean' || $user->usertype === 'Principal') {
@@ -928,12 +1379,11 @@ class ComplianceController extends Controller
         if ($request->filled('search')) {
             $s = $request->input('search');
             $query->where(function ($q) use ($s) {
-                $q->where('title', 'like', "%{$s}%")
-                  ->orWhere('description', 'like', "%{$s}%")
+                $q->where('recommendation', 'like', "%{$s}%")
                   ->orWhere('responsible_unit', 'like', "%{$s}%")
-                  ->orWhere('recommendation', 'like', "%{$s}%")
                   ->orWhere('category', 'like', "%{$s}%")
                   ->orWhere('area', 'like', "%{$s}%")
+                  ->orWhere('general_area', 'like', "%{$s}%")
                   ->orWhere('school', 'like', "%{$s}%")
                   ->orWhereHas('program', fn ($pq) => $pq->where('program_code', 'like', "%{$s}%")->orWhere('program_name', 'like', "%{$s}%"))
                   ->orWhereHas('assignments.program', fn ($pq) => $pq->where('program_code', 'like', "%{$s}%")->orWhere('program_name', 'like', "%{$s}%"))
@@ -952,6 +1402,9 @@ class ComplianceController extends Controller
         }
         if ($request->filled('area')) {
             $query->where('area', 'like', '%' . $request->input('area') . '%');
+        }
+        if ($request->filled('general_area')) {
+            $query->where('general_area', 'like', '%' . $request->input('general_area') . '%');
         }
         if ($request->filled('priority')) {
             $query->where('priority', $request->input('priority'));
@@ -977,13 +1430,6 @@ class ComplianceController extends Controller
 
         $format = strtolower($request->input('format', 'xlsx'));
 
-        $stageLabels = [
-            'recommendation_created' => 'Recommendation Created',
-            'action_plan_submitted'  => 'Action Plan Submitted',
-            'admin_reviewing'        => 'Under QA Review',
-            'compliant'              => 'Compliant',
-        ];
-
         $cleanText = function (?string $text): string {
             if ($text === null) return '';
             $t = strip_tags($text);
@@ -991,7 +1437,7 @@ class ComplianceController extends Controller
             return trim($t);
         };
 
-        // Prepare data rows
+        // Prepare data rows (no title, no description, no checklist)
         $dataRows = [];
         foreach ($records as $r) {
             // 1. Programs list
@@ -999,14 +1445,14 @@ class ComplianceController extends Controller
             if ($r->program) {
                 $progCode = $r->program->program_code ? $r->program->program_code : '';
                 $progName = $r->program->program_name ? $r->program->program_name : '';
-                $progStr = trim($progCode . ($progCode && $progName ? ' - ' : '') . $progName);
+                $progStr  = trim($progCode . ($progCode && $progName ? ' - ' : '') . $progName);
                 if ($progStr) $programs[] = $progStr;
             }
             foreach ($r->assignments as $a) {
                 if ($a->program) {
                     $pCode = $a->program->program_code ?: '';
                     $pName = $a->program->program_name ?: '';
-                    $pStr = trim($pCode . ($pCode && $pName ? ' - ' : '') . $pName);
+                    $pStr  = trim($pCode . ($pCode && $pName ? ' - ' : '') . $pName);
                     if ($pStr && !in_array($pStr, $programs)) {
                         $programs[] = $pStr;
                     }
@@ -1049,22 +1495,7 @@ class ComplianceController extends Controller
             }
             $unitDisplay = !empty($units) ? implode('; ', $units) : ($r->responsible_unit ?: 'Unassigned');
 
-            // 4. Checklist Progress & Items
-            $totalRecs     = $r->recommendationItems->count();
-            $completedRecs = $r->recommendationItems->where('is_completed', true)->count();
-            $rate          = $totalRecs > 0 ? (int) round(($completedRecs / $totalRecs) * 100) : 0;
-
-            $checklistItems = [];
-            foreach ($r->recommendationItems as $item) {
-                $checkMark = $item->is_completed ? '[✓]' : '[ ]';
-                $statusNote = ($item->status && $item->status !== 'approved' && $item->status !== 'pending') ? " ({$item->status})" : '';
-                $checklistItems[] = $checkMark . ' ' . trim($item->text) . $statusNote;
-            }
-            $checklistDisplay = !empty($checklistItems)
-                ? implode("\n", $checklistItems)
-                : ($cleanText($r->recommendation) ?: 'None');
-
-            // 5. Evidence Links
+            // 4. Evidence Links
             $links = [];
             if ($r->document_link) $links[] = $r->document_link;
             if ($r->pending_document_link && $r->pending_document_link !== $r->document_link) {
@@ -1080,19 +1511,16 @@ class ComplianceController extends Controller
             }
             $evidenceDisplay = !empty($links) ? implode("\n", $links) : 'None';
 
-            // 6. Workflow stage
-            $stageDisplay = $stageLabels[$r->workflow_stage] ?? ucwords(str_replace('_', ' ', $r->workflow_stage ?: 'Recommendation Created'));
-
             $dataRows[] = [
                 'id'             => $r->compliance_record_id,
-                'title'          => $cleanText($r->title),
-                'status'         => $r->status ?: 'Pending',
-                'stage'          => $stageDisplay,
+                'recommendation' => $cleanText($r->recommendation),
+                'status'         => $r->status ?: 'Resolution and Tracking',
                 'approval_state' => $r->approval_state ?: 'None',
                 'priority'       => $r->priority ?: 'Medium',
                 'body'           => $r->accrediting_body ?: 'N/A',
                 'school'         => $schoolDisplay,
                 'programs'       => $programDisplay,
+                'general_area'   => $r->general_area ?: (GeneralInstrumentService::resolveForAreas($r->accrediting_body, $r->area) ?? 'N/A'),
                 'area'           => $r->area ?: 'N/A',
                 'category'       => $r->category ?: 'N/A',
                 'unit'           => $unitDisplay,
@@ -1100,11 +1528,6 @@ class ComplianceController extends Controller
                 'contact_email'  => $r->contact_email ?: '',
                 'due_date'       => $r->due_date ? $r->due_date->format('Y-m-d') : '',
                 'visit_date'     => $r->visit_date ? $r->visit_date->format('Y-m-d') : '',
-                'rate'           => $rate . '%',
-                'completed_recs' => $completedRecs,
-                'total_recs'     => $totalRecs,
-                'checklist'      => $checklistDisplay,
-                'description'    => $cleanText($r->description),
                 'action_plan'    => $cleanText($r->action_plan),
                 'evidence'       => $evidenceDisplay,
                 'rejection'      => $cleanText($r->rejection_reason),
@@ -1115,26 +1538,21 @@ class ComplianceController extends Controller
 
         $headersList = [
             'Compliance ID',
-            'Task Title',
+            'Recommendation',
             'Status',
-            'Workflow Stage',
             'Approval State',
             'Priority',
             'Accrediting Body',
             'School / College',
             'Academic Program(s)',
-            'Area / Standard',
+            'General Instrument',
+            'Area / Criterion / Principle',
             'Category',
             'Unit or Department',
             'Contact Person',
             'Contact Email',
             'Due Date',
             'Visit Date',
-            'Checklist Progress (%)',
-            'Completed Checklist Items',
-            'Total Checklist Items',
-            'Recommendation Checklist',
-            'Description',
             'Action Plan',
             'Document / Evidence Links',
             'Rejection / Revision Reason',
@@ -1145,7 +1563,7 @@ class ComplianceController extends Controller
         // If explicitly requested as CSV
         if ($format === 'csv') {
             $filename = 'compliance_report_' . date('Y-m-d_His') . '.csv';
-            $headers = [
+            $headers  = [
                 'Content-Type'        => 'text/csv; charset=UTF-8',
                 'Content-Disposition' => "attachment; filename=\"{$filename}\"",
                 'Pragma'              => 'no-cache',
@@ -1166,163 +1584,69 @@ class ComplianceController extends Controller
             return response()->stream($callback, 200, $headers);
         }
 
-        // Default: Generate Rich, Beautifully Spaced & Colored Excel XLSX Spreadsheet
+        // Default: Generate Excel XLSX Spreadsheet
         $spreadsheet = new Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
+        $sheet       = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Compliance Tracker');
 
-        // Column widths definition (spacious and readable)
         $columnWidths = [
             'A' => 16, // Compliance ID
-            'B' => 36, // Task Title
-            'C' => 16, // Status
-            'D' => 24, // Workflow Stage
-            'E' => 18, // Approval State
-            'F' => 15, // Priority
-            'G' => 18, // Accrediting Body
-            'H' => 32, // School / College
-            'I' => 32, // Academic Program(s)
-            'J' => 22, // Area / Standard
+            'B' => 48, // Recommendation
+            'C' => 22, // Status
+            'D' => 18, // Approval State
+            'E' => 15, // Priority
+            'F' => 18, // Accrediting Body
+            'G' => 32, // School / College
+            'H' => 32, // Academic Program(s)
+            'I' => 34, // General Instrument
+            'J' => 34, // Area / Criterion / Principle
             'K' => 22, // Category
             'L' => 32, // Unit or Department
             'M' => 24, // Contact Person
             'N' => 28, // Contact Email
             'O' => 15, // Due Date
             'P' => 15, // Visit Date
-            'Q' => 22, // Checklist Progress (%)
-            'R' => 24, // Completed Checklist Items
-            'S' => 20, // Total Checklist Items
-            'T' => 45, // Recommendation Checklist
-            'U' => 40, // Description
-            'V' => 40, // Action Plan
-            'W' => 38, // Document / Evidence Links
-            'X' => 32, // Rejection / Revision Reason
-            'Y' => 15, // Created Date
-            'Z' => 15, // Last Updated
+            'Q' => 40, // Action Plan
+            'R' => 38, // Document / Evidence Links
+            'S' => 32, // Rejection / Revision Reason
+            'T' => 15, // Created Date
+            'U' => 15, // Last Updated
         ];
 
         foreach ($columnWidths as $col => $w) {
             $sheet->getColumnDimension($col)->setWidth($w);
         }
 
-        // 1. Write Header Row
         $sheet->fromArray($headersList, null, 'A1');
-        $sheet->getRowDimension(1)->setRowHeight(32);
+        $this->applyHeaderRowStyle($sheet, 'A1:U1');
 
-        // Header Styling: HAU Maroon background, Bold White text, Centered
-        $sheet->getStyle('A1:Z1')->applyFromArray([
-            'font' => [
-                'bold'  => true,
-                'color' => ['rgb' => 'FFFFFF'],
-                'size'  => 11,
-                'name'  => 'Calibri',
-            ],
-            'fill' => [
-                'fillType'   => Fill::FILL_SOLID,
-                'startColor' => ['rgb' => '5C0000'], // HAU Maroon
-            ],
-            'alignment' => [
-                'horizontal' => Alignment::HORIZONTAL_CENTER,
-                'vertical'   => Alignment::VERTICAL_CENTER,
-                'wrapText'   => true,
-            ],
-            'borders' => [
-                'bottom' => [
-                    'borderStyle' => Border::BORDER_MEDIUM,
-                    'color'       => ['rgb' => 'D4AF37'], // HAU Gold accent
-                ],
-            ],
-        ]);
-
-        // 2. Write Data Rows
         $currentRow = 2;
         foreach ($dataRows as $row) {
             $sheet->fromArray(array_values($row), null, "A{$currentRow}");
-            $sheet->getRowDimension($currentRow)->setRowHeight(-1); // Auto row height based on contents
+            $sheet->getRowDimension($currentRow)->setRowHeight(-1);
 
-            // Zebra striping
-            $isEven = ($currentRow % 2 === 0);
-            $bgHex = $isEven ? 'F8FAFC' : 'FFFFFF';
+            $this->applyDataRowBaseStyle($sheet, $currentRow, 'U');
 
-            // General row style (light borders, clean font)
-            $sheet->getStyle("A{$currentRow}:Z{$currentRow}")->applyFromArray([
-                'font' => [
-                    'size' => 10.5,
-                    'name' => 'Calibri',
-                ],
-                'fill' => [
-                    'fillType'   => Fill::FILL_SOLID,
-                    'startColor' => ['rgb' => $bgHex],
-                ],
-                'borders' => [
-                    'allBorders' => [
-                        'borderStyle' => Border::BORDER_THIN,
-                        'color'       => ['rgb' => 'E2E8F0'],
-                    ],
-                ],
-            ]);
-
-            // Alignment: Center aligned columns (ID, Status, Stages, Priority, Dates, Counts, Rates)
             $sheet->getStyle("A{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
-            $sheet->getStyle("C{$currentRow}:G{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
-            $sheet->getStyle("O{$currentRow}:S{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
-            $sheet->getStyle("Y{$currentRow}:Z{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+            $sheet->getStyle("C{$currentRow}:F{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+            $sheet->getStyle("O{$currentRow}:P{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
+            $sheet->getStyle("T{$currentRow}:U{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER)->setVertical(Alignment::VERTICAL_CENTER);
 
-            // Left & Top alignment for text fields with wrapping enabled
             $sheet->getStyle("B{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
-            $sheet->getStyle("H{$currentRow}:N{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
-            $sheet->getStyle("T{$currentRow}:X{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
+            $sheet->getStyle("G{$currentRow}:N{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
+            $sheet->getStyle("Q{$currentRow}:S{$currentRow}")->getAlignment()->setHorizontal(Alignment::HORIZONTAL_LEFT)->setVertical(Alignment::VERTICAL_TOP)->setWrapText(true);
 
-            // Task ID Bold
             $sheet->getStyle("A{$currentRow}")->getFont()->setBold(true)->getColor()->setRGB('1E293B');
 
-            // Status Column Badge Colors
-            $statusVal = $row['status'];
-            if ($statusVal === 'Compliant') {
-                $sheet->getStyle("C{$currentRow}")->applyFromArray([
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'D1E7DD']],
-                    'font' => ['bold' => true, 'color' => ['rgb' => '0F5132']],
-                ]);
-            } elseif ($statusVal === 'Non-Compliant') {
-                $sheet->getStyle("C{$currentRow}")->applyFromArray([
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F8D7DA']],
-                    'font' => ['bold' => true, 'color' => ['rgb' => '842029']],
-                ]);
-            } else {
-                $sheet->getStyle("C{$currentRow}")->applyFromArray([
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FFF3CD']],
-                    'font' => ['bold' => true, 'color' => ['rgb' => '664D03']],
-                ]);
-            }
-
-            // Priority Column Color
-            $pVal = $row['priority'];
-            if ($pVal === 'Critical') {
-                $sheet->getStyle("F{$currentRow}")->getFont()->setBold(true)->getColor()->setRGB('991B1B');
-            } elseif ($pVal === 'High') {
-                $sheet->getStyle("F{$currentRow}")->getFont()->setBold(true)->getColor()->setRGB('C2410C');
-            } elseif ($pVal === 'Medium') {
-                $sheet->getStyle("F{$currentRow}")->getFont()->getColor()->setRGB('1E40AF');
-            }
-
-            // Checklist rate 100% highlight
-            if ($row['rate'] === '100%') {
-                $sheet->getStyle("Q{$currentRow}")->applyFromArray([
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'E8F5E9']],
-                    'font' => ['bold' => true, 'color' => ['rgb' => '1B5E20']],
-                ]);
-            }
+            $this->applyStatusPriorityStyle($sheet, 'C', 'E', $currentRow, $row['status'], $row['priority']);
 
             $currentRow++;
         }
 
         $lastRow = max(2, $currentRow - 1);
 
-        // Freeze top header row
         $sheet->freezePane('A2');
-
-        // Enable Excel Auto-Filter dropdowns on header row
-        $sheet->setAutoFilter("A1:Z{$lastRow}");
+        $sheet->setAutoFilter("A1:U{$lastRow}");
 
         $filename = 'compliance_report_' . date('Y-m-d_His') . '.xlsx';
 
@@ -1348,7 +1672,7 @@ class ComplianceController extends Controller
         $targetUser   = $contactEmail ? User::where('email', $contactEmail)->first() : null;
 
         if (!$targetUser && $compliance->responsible_unit_id) {
-            $ru = \App\Models\ResponsibleUnit::with('users')->find($compliance->responsible_unit_id);
+            $ru         = ResponsibleUnit::with('users')->find($compliance->responsible_unit_id);
             $targetUser = $ru?->users->first();
         }
 

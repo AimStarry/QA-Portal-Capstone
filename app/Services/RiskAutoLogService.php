@@ -10,6 +10,7 @@ use App\Mail\QaAdminAlertMail;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 class RiskAutoLogService
 {
@@ -30,13 +31,15 @@ class RiskAutoLogService
     {
         $programId = $record->program_id;
 
-        // --- Non-Compliant → log/update risk ---
-        if ($record->status === 'Non-Compliant') {
+        $recSummary = Str::limit((string) ($record->recommendation ?: 'Compliance item #' . $record->compliance_record_id), 100);
+
+        // --- Not Accomplished → log/update risk ---
+        if ($record->status === 'Not Accomplished') {
             self::upsertRisk(
                 sourceType:  'compliance',
                 sourceId:    $record->compliance_record_id,
                 programId:   $programId,
-                description: "Non-compliant requirement: {$record->title}" .
+                description: "Compliance requirement not accomplished: {$recSummary}" .
                              ($record->accrediting_body ? " ({$record->accrediting_body})" : ''),
                 likelihood:  'High',
                 impact:      'High',
@@ -46,9 +49,9 @@ class RiskAutoLogService
             return;
         }
 
-        // --- Pending + deadline approaching → log/update risk ---
+        // --- Resolution and Tracking + deadline approaching → log/update risk ---
         if (
-            $record->status === 'Pending' &&
+            $record->status === 'Resolution and Tracking' &&
             $record->due_date &&
             Carbon::parse($record->due_date)->isFuture() &&
             Carbon::today()->diffInDays(Carbon::parse($record->due_date), false) <= self::COMPLIANCE_DEADLINE_WARN_DAYS
@@ -58,7 +61,7 @@ class RiskAutoLogService
                 sourceType:  'compliance',
                 sourceId:    $record->compliance_record_id,
                 programId:   $programId,
-                description: "Compliance deadline approaching in {$daysLeft} day(s): {$record->title}" .
+                description: "Compliance deadline approaching in {$daysLeft} day(s): {$recSummary}" .
                              ($record->accrediting_body ? " ({$record->accrediting_body})" : ''),
                 likelihood:  'Medium',
                 impact:      'Medium',
@@ -68,8 +71,8 @@ class RiskAutoLogService
             return;
         }
 
-        // --- Compliant / resolved → auto-resolve any linked risk ---
-        if ($record->status === 'Compliant') {
+        // --- Accomplished / resolved → auto-resolve any linked risk ---
+        if ($record->status === 'Accomplished') {
             self::resolveBySource('compliance', $record->compliance_record_id);
         }
     }
@@ -140,16 +143,16 @@ class RiskAutoLogService
         $logged   = 0;
         $resolved = 0;
 
-        // 1. Non-Compliant records
-        foreach (ComplianceRecord::where('status', 'Non-Compliant')->get() as $record) {
+        // 1. Not Accomplished records
+        foreach (ComplianceRecord::where('status', 'Not Accomplished')->get() as $record) {
             $before = self::riskExistsForSource('compliance', $record->compliance_record_id);
             self::syncFromCompliance($record);
             if (!$before) $logged++;
         }
 
-        // 2. Pending records with deadline approaching
+        // 2. Resolution and Tracking records with deadline approaching
         $deadline = Carbon::today()->addDays(self::COMPLIANCE_DEADLINE_WARN_DAYS);
-        $pendingDeadline = ComplianceRecord::where('status', 'Pending')
+        $pendingDeadline = ComplianceRecord::where('status', 'Resolution and Tracking')
             ->whereNotNull('due_date')
             ->whereDate('due_date', '>=', Carbon::today())
             ->whereDate('due_date', '<=', $deadline)
@@ -161,8 +164,8 @@ class RiskAutoLogService
             if (!$before) $logged++;
         }
 
-        // 3. Compliant records → resolve risks
-        foreach (ComplianceRecord::where('status', 'Compliant')->get() as $record) {
+        // 3. Accomplished records → resolve risks
+        foreach (ComplianceRecord::where('status', 'Accomplished')->get() as $record) {
             $affected = self::resolveBySource('compliance', $record->compliance_record_id);
             $resolved += $affected;
         }
