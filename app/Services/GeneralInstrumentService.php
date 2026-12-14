@@ -17,9 +17,9 @@ class GeneralInstrumentService
     }
 
     /**
-     * Exact [bodyCode => [specificArea => generalDomain]] crosswalk map.
+     * Exact [bodyCode => [specificArea => generalDomain|generalDomain[]]] crosswalk map.
      *
-     * @return array<string, array<string, string>>
+     * @return array<string, array<string, string|string[]>>
      */
     public static function areaMappings(): array
     {
@@ -27,13 +27,32 @@ class GeneralInstrumentService
     }
 
     /**
-     * Resolve one specific accrediting-body area string to its General Instrument domain.
+     * Normalize a string or array mapping value into a clean list of domain names.
+     *
+     * @param  string|string[]|null  $mapped
+     * @return string[]
      */
-    public static function resolveSingle(?string $bodyCode, string $area): ?string
+    protected static function normalizeDomains(string|array|null $mapped): array
+    {
+        if ($mapped === null) {
+            return [];
+        }
+
+        $items = is_array($mapped) ? $mapped : [$mapped];
+
+        return array_values(array_unique(array_filter(array_map('trim', $items))));
+    }
+
+    /**
+     * Resolve one specific accrediting-body area string into all matching General Instrument domains.
+     *
+     * @return string[]
+     */
+    public static function resolveManyForSingle(?string $bodyCode, string $area): array
     {
         $areaTrimmed = trim($area);
         if ($areaTrimmed === '' || strcasecmp($areaTrimmed, 'General') === 0 || strcasecmp($areaTrimmed, 'N/A') === 0) {
-            return null;
+            return [];
         }
 
         $mappings = self::areaMappings();
@@ -43,7 +62,7 @@ class GeneralInstrumentService
         if ($bodyKey !== '' && isset($mappings[$bodyKey])) {
             foreach ($mappings[$bodyKey] as $specific => $domain) {
                 if (strcasecmp($specific, $areaTrimmed) === 0) {
-                    return $domain;
+                    return self::normalizeDomains($domain);
                 }
             }
         }
@@ -52,7 +71,7 @@ class GeneralInstrumentService
         foreach ($mappings as $bodyMap) {
             foreach ($bodyMap as $specific => $domain) {
                 if (strcasecmp($specific, $areaTrimmed) === 0) {
-                    return $domain;
+                    return self::normalizeDomains($domain);
                 }
             }
         }
@@ -62,12 +81,22 @@ class GeneralInstrumentService
         foreach (config('general_instrument.keyword_rules', []) as $domain => $keywords) {
             foreach ($keywords as $keyword) {
                 if (str_contains($lower, strtolower($keyword))) {
-                    return $domain;
+                    return [$domain];
                 }
             }
         }
 
-        return null;
+        return [];
+    }
+
+    /**
+     * Resolve one specific accrediting-body area string to its primary General Instrument domain.
+     */
+    public static function resolveSingle(?string $bodyCode, string $area): ?string
+    {
+        $domains = self::resolveManyForSingle($bodyCode, $area);
+
+        return $domains[0] ?? null;
     }
 
     /**
@@ -82,9 +111,10 @@ class GeneralInstrumentService
 
         $resolved = [];
         foreach ($items as $item) {
-            $domain = self::resolveSingle($bodyCode, (string) $item);
-            if ($domain !== null && !in_array($domain, $resolved, true)) {
-                $resolved[] = $domain;
+            foreach (self::resolveManyForSingle($bodyCode, (string) $item) as $domain) {
+                if (!in_array($domain, $resolved, true)) {
+                    $resolved[] = $domain;
+                }
             }
         }
 

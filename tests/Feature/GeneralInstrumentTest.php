@@ -31,11 +31,11 @@ class GeneralInstrumentTest extends TestCase
         ]);
 
         $this->program1 = Program::create([
-            'college_id'     => $college->college_id,
-            'program_code'   => 'BSCS',
-            'program_name'   => 'BS Computer Science',
-            'department'     => 'Computer Science',
-            'program_level'  => 'Undergraduate',
+            'college_id'      => $college->college_id,
+            'program_code'    => 'BSCS',
+            'program_name'    => 'BS Computer Science',
+            'department'      => 'Computer Science',
+            'program_level'   => 'Undergraduate',
             'is_accreditable' => true,
         ]);
 
@@ -56,17 +56,22 @@ class GeneralInstrumentTest extends TestCase
         $this->assertTrue(Schema::hasColumn('compliance_records', 'general_area'));
     }
 
-    public function test_every_seeded_area_of_five_primary_bodies_maps_to_a_general_instrument_domain()
+    public function test_every_seeded_area_of_five_primary_bodies_maps_to_approved_general_instrument_domains()
     {
         $mappings = GeneralInstrumentService::areaMappings();
         $domains  = GeneralInstrumentService::domains();
 
+        $this->assertCount(13, $domains);
+
         foreach (['PAASCU', 'PACUCOA', 'AUN-QA', 'ACPHA', 'IACBE'] as $body) {
             $this->assertArrayHasKey($body, $mappings);
-            foreach ($mappings[$body] as $specificArea => $generalDomain) {
-                $this->assertContains($generalDomain, $domains, "Unregistered domain {$generalDomain} for {$body} -> {$specificArea}");
+            foreach ($mappings[$body] as $specificArea => $mappedValue) {
+                $expectedDomains = is_array($mappedValue) ? $mappedValue : [$mappedValue];
+                foreach ($expectedDomains as $generalDomain) {
+                    $this->assertContains($generalDomain, $domains, "Unregistered domain {$generalDomain} for {$body} -> {$specificArea}");
+                }
                 $this->assertEquals(
-                    $generalDomain,
+                    implode('; ', $expectedDomains),
                     GeneralInstrumentService::resolveForAreas($body, $specificArea)
                 );
             }
@@ -82,13 +87,13 @@ class GeneralInstrumentTest extends TestCase
             'program_ids'          => [$this->program1->program_id],
             'responsible_unit_ids' => [$this->unit->responsible_unit_id],
             'categories'           => ['Accreditor Recommendation'],
-            'areas'                => ['Criterion 1.0: Expected Learning Outcomes'],
+            'areas'                => ['Criterion 2.0: Programme Structure and Content'],
             'recommendations'      => ['Align syllabus CLOs to AUN-QA PO mapping'],
         ])->assertRedirect('/compliance');
 
         $autoRecord = ComplianceRecord::where('recommendation', 'Align syllabus CLOs to AUN-QA PO mapping')->first();
         $this->assertNotNull($autoRecord);
-        $this->assertEquals('Curriculum, Instruction & Assessment', $autoRecord->general_area);
+        $this->assertEquals('Curriculum and Academic Program Management', $autoRecord->general_area);
 
         // Manual override takes precedence when explicitly supplied
         $this->actingAs($this->admin)->post('/compliance', [
@@ -99,13 +104,13 @@ class GeneralInstrumentTest extends TestCase
             'responsible_unit_ids' => [$this->unit->responsible_unit_id],
             'categories'           => ['Internal Quality Audit'],
             'areas'                => ['Area 1: Leadership and Governance'],
-            'general_area'         => 'Quality Assurance & Continuous Improvement',
+            'general_area'         => 'Quality Assurance and Continuous Improvement',
             'recommendations'      => ['Establish governance QA review committee'],
         ])->assertRedirect('/compliance');
 
         $overrideRecord = ComplianceRecord::where('recommendation', 'Establish governance QA review committee')->first();
         $this->assertNotNull($overrideRecord);
-        $this->assertEquals('Quality Assurance & Continuous Improvement', $overrideRecord->general_area);
+        $this->assertEquals('Quality Assurance and Continuous Improvement', $overrideRecord->general_area);
     }
 
     public function test_bulk_import_auto_populates_general_area_and_cross_body_summary_aggregates_stats()
@@ -113,7 +118,7 @@ class GeneralInstrumentTest extends TestCase
         $csvContent = implode("\n", [
             'Recommendation,Accrediting Body,School / College,Academic Program(s),Area / Criterion / Principle,Category,Unit or Department,Priority,Status',
             '"Review academic governance charter.",PAASCU,SOC,BSCS,Area 1: Leadership and Governance,Accreditor Recommendation,QAO,High,Accomplished',
-            '"Document strategic planning policies.",IACBE,SOC,BSCS,"Principle 1: Commitment to Integrity, Responsibility, and Ethical Behavior",Accreditor Recommendation,QAO,Medium,Resolution and Tracking',
+            '"Document institutional integrity policies.",IACBE,SOC,BSCS,"Principle 1: Commitment to Integrity, Responsibility, and Ethical Behavior",Accreditor Recommendation,QAO,Medium,Resolution and Tracking',
         ]);
 
         $file = UploadedFile::fake()->createWithContent('gi_import.csv', $csvContent);
@@ -125,11 +130,11 @@ class GeneralInstrumentTest extends TestCase
         $records = ComplianceRecord::all();
         $this->assertCount(2, $records);
         foreach ($records as $rec) {
-            $this->assertEquals('Governance, Leadership & Administration', $rec->general_area);
+            $this->assertEquals('Leadership, Governance, and Administration', $rec->general_area);
         }
 
         $summary = GeneralInstrumentService::buildSummary($records);
-        $gov     = $summary->firstWhere('domain', 'Governance, Leadership & Administration');
+        $gov     = $summary->firstWhere('domain', 'Leadership, Governance, and Administration');
 
         $this->assertNotNull($gov);
         $this->assertEquals(2, $gov->total);
@@ -145,7 +150,7 @@ class GeneralInstrumentTest extends TestCase
             'status'           => 'Accomplished',
             'accrediting_body' => 'PAASCU',
             'area'             => 'Area 1: Leadership and Governance',
-            'general_area'     => 'Governance, Leadership & Administration',
+            'general_area'     => 'Leadership, Governance, and Administration',
             'program_id'       => $this->program1->program_id,
         ]);
 
@@ -154,13 +159,13 @@ class GeneralInstrumentTest extends TestCase
             'status'           => 'Resolution and Tracking',
             'accrediting_body' => 'AUN-QA',
             'area'             => 'Criterion 6.0: Student Support Services',
-            'general_area'     => 'Student Services & Support',
+            'general_area'     => 'Student Development and Support Services',
             'program_id'       => $this->program1->program_id,
         ]);
 
         $response = $this->actingAs($this->admin)->get(route('compliance.export', [
             'format'       => 'csv',
-            'general_area' => 'Governance, Leadership & Administration',
+            'general_area' => 'Leadership, Governance, and Administration',
         ]));
 
         $response->assertStatus(200);
@@ -177,15 +182,15 @@ class GeneralInstrumentTest extends TestCase
             'recommendation'   => 'Update curriculum outcomes map',
             'status'           => 'Accomplished',
             'accrediting_body' => 'AUN-QA',
-            'area'             => 'Criterion 1.0: Expected Learning Outcomes',
-            'general_area'     => 'Curriculum, Instruction & Assessment',
+            'area'             => 'Criterion 2.0: Programme Structure and Content',
+            'general_area'     => 'Curriculum and Academic Program Management',
             'program_id'       => $this->program1->program_id,
         ]);
 
         $this->actingAs($this->admin)->get(route('dashboard'))
             ->assertStatus(200)
             ->assertSee('General Instrument Overview')
-            ->assertSee('Curriculum, Instruction &amp; Assessment', false);
+            ->assertSee('Curriculum and Academic Program Management', false);
 
         $this->actingAs($this->admin)->get(route('compliance.index'))
             ->assertStatus(200)
@@ -200,7 +205,7 @@ class GeneralInstrumentTest extends TestCase
         // Running the seeder again should remain idempotent (no duplicate compliance records)
         $this->seed(\Database\Seeders\MockDataSeeder::class);
         $this->assertSame($firstComplianceCount, ComplianceRecord::count());
-        $this->assertGreaterThanOrEqual(16, $firstComplianceCount);
+        $this->assertGreaterThanOrEqual(17, $firstComplianceCount);
 
         $seededBodies = ComplianceRecord::distinct()->pluck('accrediting_body')->all();
         foreach (['PAASCU', 'PACUCOA', 'AUN-QA', 'ACPHA', 'IACBE', 'CHED', 'PTC'] as $body) {
@@ -212,7 +217,16 @@ class GeneralInstrumentTest extends TestCase
             $this->assertContains($status, $seededStatuses);
         }
 
-        $seededDomains = ComplianceRecord::distinct()->pluck('general_area')->filter()->all();
+        $rawDomains = ComplianceRecord::distinct()->pluck('general_area')->filter()->all();
+        $seededDomains = [];
+        foreach ($rawDomains as $raw) {
+            foreach (array_map('trim', preg_split('/[;]+/', $raw)) as $part) {
+                if ($part !== '' && !in_array($part, $seededDomains, true)) {
+                    $seededDomains[] = $part;
+                }
+            }
+        }
+
         foreach (GeneralInstrumentService::domains() as $domain) {
             $this->assertContains($domain, $seededDomains);
         }
